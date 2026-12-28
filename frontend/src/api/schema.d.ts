@@ -690,14 +690,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Delete Status
+         * @description 有没有待执行的注销申请；executes_at = 申请时间 + 24 小时（等待期内可取消）。
+         */
+        get: operations["delete_status_api_v1_me_delete_get"];
         put?: never;
         /**
          * Delete Account
          * @description 注销前必须转移或删除自己是唯一 owner 的世界（16.11）。实际匿名化由定时任务执行。
          */
         post: operations["delete_account_api_v1_me_delete_post"];
-        delete?: never;
+        /**
+         * Cancel Delete
+         * @description 等待期内取消注销。
+         */
+        delete: operations["cancel_delete_api_v1_me_delete_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2004,7 +2012,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Violations */
+        /**
+         * Violations
+         * @description subjects：把 subject_ids 解析成 [{id, kind, name}]（entity / foreshadow），前端据此跳转。
+         */
         get: operations["violations_api_v1_worlds__w__violations_get"];
         put?: never;
         post?: never;
@@ -2913,6 +2924,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worlds/{w}/rotation/events/{eid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Event Cipher
+         * @description 轮换用：取事件摘要密文（普通事件接口不返回密文）。
+         */
+        get: operations["read_event_cipher_api_v1_worlds__w__rotation_events__eid__get"];
+        /** Reencrypt Event */
+        put: operations["reencrypt_event_api_v1_worlds__w__rotation_events__eid__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/rotation/states/{entity_id}/{chapter_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read State Cipher
+         * @description 轮换用：取状态说明密文（普通状态接口不返回密文）。
+         */
+        get: operations["read_state_cipher_api_v1_worlds__w__rotation_states__entity_id___chapter_id__get"];
+        /** Reencrypt State */
+        put: operations["reencrypt_state_api_v1_worlds__w__rotation_states__entity_id___chapter_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/rotation/chapters/{chapter_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reencrypt Chapter Summary
+         * @description 轮换用：重加密章节摘要。章节正文要先换成新版本（key_version 是正文和摘要共用的一列）。
+         */
+        put: operations["reencrypt_chapter_summary_api_v1_worlds__w__rotation_chapters__chapter_id__summary_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worlds/{w}/rotation/revisions/{chapter_id}/{ver}": {
         parameters: {
             query?: never;
@@ -2930,40 +3003,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/worlds/{w}/rotation/events/{eid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Reencrypt Event */
-        put: operations["reencrypt_event_api_v1_worlds__w__rotation_events__eid__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/{w}/rotation/states/{entity_id}/{chapter_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Reencrypt State */
-        put: operations["reencrypt_state_api_v1_worlds__w__rotation_states__entity_id___chapter_id__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/worlds/{w}/purge": {
         parameters: {
             query?: never;
@@ -2971,7 +3010,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Purges
+         * @description 等待执行的清除请求（只有所有者能看）。
+         */
+        get: operations["list_purges_api_v1_worlds__w__purge_get"];
         put?: never;
         /** Request Purge */
         post: operations["request_purge_api_v1_worlds__w__purge_post"];
@@ -4161,6 +4204,13 @@ export interface components {
             attempt: number;
             /** Items */
             items: components["schemas"]["SuggestionItem"][];
+        };
+        /** SummaryReencIn */
+        SummaryReencIn: {
+            /** Cipher */
+            cipher: string;
+            /** Key Version */
+            key_version: number;
         };
         /** SyncIn */
         SyncIn: {
@@ -5771,6 +5821,26 @@ export interface operations {
             };
         };
     };
+    delete_status_api_v1_me_delete_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     delete_account_api_v1_me_delete_post: {
         parameters: {
             query?: never;
@@ -5800,6 +5870,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_delete_api_v1_me_delete_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -9525,6 +9615,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("open" | "ignored" | "fixed") | null;
+                severity?: ("error" | "warn" | "info") | null;
                 limit?: number;
                 after?: number | null;
             };
@@ -11546,22 +11637,17 @@ export interface operations {
             };
         };
     };
-    reencrypt_revision_api_v1_worlds__w__rotation_revisions__chapter_id___ver__put: {
+    read_event_cipher_api_v1_worlds__w__rotation_events__eid__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 w: string;
-                chapter_id: string;
-                ver: number;
+                eid: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReencIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -11619,6 +11705,39 @@ export interface operations {
             };
         };
     };
+    read_state_cipher_api_v1_worlds__w__rotation_states__entity_id___chapter_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+                entity_id: string;
+                chapter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reencrypt_state_api_v1_worlds__w__rotation_states__entity_id___chapter_id__put: {
         parameters: {
             query?: never;
@@ -11635,6 +11754,110 @@ export interface operations {
                 "application/json": components["schemas"]["ReencIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reencrypt_chapter_summary_api_v1_worlds__w__rotation_chapters__chapter_id__summary_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+                chapter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryReencIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reencrypt_revision_api_v1_worlds__w__rotation_revisions__chapter_id___ver__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+                chapter_id: string;
+                ver: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReencIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_purges_api_v1_worlds__w__purge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
