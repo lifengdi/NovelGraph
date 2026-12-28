@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import uuid
 from pathlib import Path
 from typing import Any
@@ -47,7 +48,7 @@ async def put_system(body: dict[str, Any], request: Request, p: Principal = Depe
         for k, v in body.items():
             await db.execute(c, """INSERT INTO system_setting (key, value, updated_by) VALUES (:k, CAST(:v AS jsonb), :u)
                                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-                             k=k, v=v, u=p.user_id)
+                             k=k, v=json.dumps(v, ensure_ascii=False), u=p.user_id)  # 标量也要先转成 JSON 文本
     async with db.tx("auth", p.user_id) as c:
         await _audit(c, "settings_change", ",".join(sorted(body)), request)
     return await get_system(p)

@@ -97,9 +97,9 @@ onMounted(async () => {
               <span v-if="b.error" class="small" style="color: var(--err); margin-left: 6px">{{ b.error }}</span>
             </td>
             <td class="small">{{ b.kind === 'backup' && b.result_key ? (b.result_key.endsWith('.age') ? '是' : '否') : '' }}</td>
-            <td class="row">
+            <td><div class="row">
               <button v-if="b.kind === 'backup' && b.status === 'done'" class="btn sm" @click="((restoreErr = ''), (target = b))">恢复到新库</button>
-            </td>
+            </div></td>
           </tr>
         </tbody>
       </table>

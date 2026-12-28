@@ -119,9 +119,10 @@ describe.skipIf(!existsSync(vecPath))('crypto_vectors.json 互通', () => {
 
 // ---- 与 Worker 向量逐项互通（fd/A 追加）----
 import { wrapMessage } from './wrap'
+import { buf } from './bytes'
 interface Sealed1 { plaintext: string; aad: string; nonce: string; cipher: string }
 const V = existsSync(vecPath) ? JSON.parse(readFileSync(vecPath, 'utf8')) : null
-const b64 = (s: string) => Uint8Array.from(Buffer.from(s, 'base64'))
+const b64 = (s: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(s, 'base64'))
 const sameBytes = (a: Uint8Array, b: Uint8Array) => expect(Buffer.from(a).toString('hex')).toBe(Buffer.from(b).toString('hex'))
 
 describe.skipIf(!V)('crypto_vectors.json 全量互通', () => {
@@ -141,7 +142,7 @@ describe.skipIf(!V)('crypto_vectors.json 全量互通', () => {
       [u.recovery_key, u.recovery_nonce, u.recovery_cipher, u.recovery_aad],
     ] as const) {
       const key = await subtle.importKey('raw', b64(keyB64), 'AES-GCM', false, ['decrypt'])
-      const plain = await subtle.decrypt({ name: 'AES-GCM', iv: b64(nonce), additionalData: utf8(aadStr) }, key, b64(cipher))
+      const plain = await subtle.decrypt({ name: 'AES-GCM', iv: b64(nonce), additionalData: buf(utf8(aadStr)) }, key, b64(cipher))
       const o = JSON.parse(new TextDecoder().decode(plain))
       expect(o.ecdh).toBe(u.ecdh_pkcs8)
       expect(o.sign).toBe(u.sign_pkcs8)
@@ -199,7 +200,7 @@ describe.skipIf(!V)('crypto_vectors.json 全量互通', () => {
   it('正文、摘要、修订、事件摘要、状态说明、问答历史、问答块、搜索结果、建议、本地索引分片：解密得到向量明文', async () => {
     const { dek } = await vectorDek()
     const C = V.ciphertexts
-    const open = async (s: Sealed1, key = dek.aes) => new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(s.nonce), additionalData: utf8(s.aad) }, key, b64(s.cipher)))
+    const open = async (s: Sealed1, key = dek.aes) => new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(s.nonce), additionalData: buf(utf8(s.aad)) }, key, b64(s.cipher)))
     const ids = V.ids
     const kv = V.world_key.key_version
     // 正文：用前端 aad 与 openChapterBody，同时核对 AAD 字符串与向量一致
@@ -231,7 +232,7 @@ describe.skipIf(!V)('crypto_vectors.json 全量互通', () => {
   it('前端 wrapDekFor 的签名消息格式与向量 signed_message 同构', async () => {
     const k = V.world_key
     const owner = await generateKeypair()
-    const sig = await wrapDekFor({ dekRaw: b64(k.dek), worldId: k.world_id, userId: k.recipient_user_id, keyVersion: k.key_version, recipientKeyNo: k.recipient_key_no, recipientEcdhPub: b64(V.user.ecdh_pub), wrapperSignPriv: (await crypto.subtle.importKey('pkcs8', owner.signPkcs8, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])), wrapperKeyNo: 1, wrapperFingerprint: 'x' })
+    const sig = await wrapDekFor({ dekRaw: b64(k.dek), worldId: k.world_id, userId: k.recipient_user_id, keyVersion: k.key_version, recipientKeyNo: k.recipient_key_no, recipientEcdhPub: b64(V.user.ecdh_pub), wrapperSignPriv: (await crypto.subtle.importKey('pkcs8', buf(owner.signPkcs8), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])), wrapperKeyNo: 1, wrapperFingerprint: 'x' })
     const m = new TextDecoder().decode(wrapMessageOf({ ...k, ephemeral_pub: sig.ephemeral_pub, wrapped_dek: sig.wrapped_dek }))
     expect(m.split('|').slice(0, 5)).toEqual(k.signed_message.split('|').slice(0, 5))
     expect(b64(sig.wrapped_dek)).toHaveLength(40)

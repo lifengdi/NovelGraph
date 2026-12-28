@@ -505,11 +505,34 @@ async def delete_account(body: ReauthIn, request: Request, p: Principal = Depend
         raise ApiError(409, "sole_owner", "先转移或删除你是唯一所有者的世界", {"worlds": sole})
     async with db.tx("auth", p.user_id) as c:
         await _reauth(c, p.user_id, body.password, body.code)
+        if await db.scalar(c, "SELECT 1 FROM job WHERE kind = 'delete_account' AND status = 'queued' AND created_by = :u", u=p.user_id):
+            raise ApiError(409, "already_pending", "已经提交过注销申请，可以先取消再重新申请")
         jid = uuid.uuid4()
         await db.execute(c, """INSERT INTO job (id, kind, params, created_by) VALUES (:id, 'delete_account', CAST(:pa AS jsonb), :u)""",
                          id=jid, pa={"user_id": str(p.user_id)}, u=p.user_id)
         await _audit(c, "account.delete_request", p.username, request)
     return {"job_id": str(jid)}
+
+
+@router.get("/me/delete")
+async def delete_status(p: Principal = Depends(principal)):
+    """有没有待执行的注销申请；executes_at = 申请时间 + 24 小时（等待期内可取消）。"""
+    async with db.tx("app", p.user_id) as c:
+        j = await db.one(c, """SELECT id, created_at, created_at + interval '24 hours' AS executes_at FROM job
+                               WHERE kind = 'delete_account' AND status = 'queued' AND created_by = app_uid()""")
+    return {"pending": {"job_id": str(j["id"]), "created_at": j["created_at"], "executes_at": j["executes_at"]} if j else None}
+
+
+@router.delete("/me/delete")
+async def cancel_delete(request: Request, p: Principal = Depends(principal)):
+    """等待期内取消注销。"""
+    async with db.tx("app", p.user_id) as c:
+        n = await db.execute(c, "UPDATE job SET status = 'cancelled' WHERE kind = 'delete_account' AND status = 'queued' AND created_by = app_uid()")
+    if not n:
+        raise not_found("注销申请")
+    async with db.tx("auth", p.user_id) as c:
+        await _audit(c, "account.delete_cancel", p.username, request)
+    return {"ok": True}
 
 
 # ---------------- 凭邀请注册（16.3）----------------

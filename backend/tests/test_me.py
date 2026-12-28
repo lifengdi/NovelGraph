@@ -26,3 +26,26 @@ async def test_me_settings(admin):
     # 各人互不可见
     other = await make_user(admin, "me_u2")
     assert (await other.get("/me/settings")).json()["profile"]["nickname"] == ""
+
+
+async def test_me_delete_request_cancel(admin):
+    u = await make_user(admin, "me_del1")
+    pw = "me_del1-password-1"
+    assert (await u.get("/me/delete")).json() == {"pending": None}
+    assert (await u.delete("/me/delete")).status_code == 404
+    assert (await u.post("/me/delete", json={"password": "wrong-password"})).status_code == 401
+    r = await u.post("/me/delete", json={"password": pw})
+    assert r.status_code == 200, r.text
+    jid = r.json()["job_id"]
+    # 重复申请：409 而不是唯一索引报 500
+    r = await u.post("/me/delete", json={"password": pw})
+    assert r.status_code == 409 and r.json()["code"] == "already_pending"
+    p = (await u.get("/me/delete")).json()["pending"]
+    assert p["job_id"] == jid and p["executes_at"] > p["created_at"]
+    # 别人看不到我的申请
+    other = await make_user(admin, "me_del2")
+    assert (await other.get("/me/delete")).json() == {"pending": None}
+    # 等待期内取消，之后可以重新申请
+    assert (await u.delete("/me/delete")).status_code == 200
+    assert (await u.get("/me/delete")).json() == {"pending": None}
+    assert (await u.post("/me/delete", json={"password": pw})).status_code == 200

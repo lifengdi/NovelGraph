@@ -42,6 +42,8 @@ router.beforeEach(async (to) => {
   const redirect = to.fullPath === '/' ? undefined : to.fullPath
   if (to.meta.public) return session.authenticated && session.stage === 'full' && to.name === 'login' ? { path: '/' } : true
 
+  // /invite/:token 未登录也能进：页面里提供“注册新账号 / 已有账号去登录”
+  if (to.name === 'invite' && !session.authenticated) return true
   // 需要登录（含只过了密码、待两步验证）
   if (!session.authenticated || session.stage !== 'full') return { name: 'login', query: redirect ? { redirect } : {} }
   // 首次登录没有密钥对：引导设置加密口令

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 import AdminFrame from '@/components/fd/D/AdminFrame.vue'
+import NewUserModal from '@/components/fd/D/NewUserModal.vue'
 import TempPasswordModal from '@/components/fd/D/TempPasswordModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -81,28 +82,11 @@ const doAdmin = () => act(async () => {
 })
 
 // 新建用户
-const nu = reactive({ show: false, username: '', password: '', is_admin: false, err: '' })
-const openNew = () => Object.assign(nu, { show: true, username: '', password: '', is_admin: false, err: '' })
-async function create() {
-  nu.err = ''
-  if (!/^[A-Za-z0-9_.\-\u4e00-\u9fff]{2,40}$/.test(nu.username)) return (nu.err = '用户名 2–40 个字符，可用字母、数字、中文和 _ . -')
-  if (nu.password && nu.password.length < 10) return (nu.err = '密码至少 10 位，留空则生成临时密码')
-  busy.value = true
-  try {
-    const r = await api.post<{ username: string; temp_password: string | null }>('/admin/users', {
-      username: nu.username,
-      password: nu.password || null,
-      is_admin: nu.is_admin,
-    })
-    nu.show = false
-    if (r.temp_password) showPw(r.username, r.temp_password, true)
-    else msg.success(`已创建 ${r.username}`)
-    await load()
-  } catch (e) {
-    nu.err = errText(e)
-  } finally {
-    busy.value = false
-  }
+const showNew = ref(false)
+async function onCreated(name: string, temp: string | null) {
+  if (temp) showPw(name, temp, true)
+  else msg.success(`已创建 ${name}`)
+  await load()
 }
 onMounted(load)
 </script>
@@ -123,7 +107,7 @@ onMounted(load)
             <td><span class="pill" :class="u.disabled ? 'p-err' : 'p-ok'">{{ u.disabled ? '已停用' : '正常' }}</span></td>
             <td class="small">{{ fmtTime(u.last_seen) }}</td>
             <td class="small">{{ fmtTime(u.created_at) }}</td>
-            <td class="row">
+            <td><div class="row">
               <span v-if="u.id === me.user?.id" class="muted small">你自己</span>
               <template v-else>
                 <button class="btn sm" :disabled="busy" @click="resetTarget = u">重置密码</button>
@@ -131,11 +115,11 @@ onMounted(load)
                 <button v-if="u.disabled" class="btn sm" :disabled="busy" @click="enable(u)">启用</button>
                 <button v-else class="btn sm" :disabled="busy" @click="disableTarget = u">停用</button>
               </template>
-            </td>
+            </div></td>
           </tr>
         </tbody>
       </table>
-      <button class="btn sm pri" style="margin-top: 8px" @click="openNew">新建用户</button>
+      <button class="btn sm pri" style="margin-top: 8px" @click="showNew = true">新建用户</button>
       <span class="muted small" style="margin-left: 8px">邀请进入某个世界，请到该世界的“设置 · 成员与邀请”。</span>
     </div>
 
@@ -144,18 +128,6 @@ onMounted(load)
     <ConfirmDialog v-model:show="showAdmin" :title="adminTarget?.is_admin ? '取消管理员' : '设为管理员'" :content="`${adminTarget?.is_admin ? '收回' : '授予'} ${adminTarget?.username} 的系统管理权限？`" :loading="busy" @ok="doAdmin" />
     <TempPasswordModal v-model:show="pw.show" :username="pw.name" :password="pw.value" :created="pw.created" />
 
-    <NModal v-model:show="nu.show" :mask-closable="false">
-      <form class="card" style="width: 440px" @submit.prevent="create">
-        <h2>新建用户</h2>
-        <label class="field"><span>用户名 *</span><input v-model="nu.username" class="input" autocomplete="off" data-testid="nu-name" /></label>
-        <label class="field"><span>初始密码（留空则生成一次性临时密码）</span><input v-model="nu.password" class="input" type="password" autocomplete="new-password" /></label>
-        <label class="field"><input v-model="nu.is_admin" type="checkbox" /> 设为管理员</label>
-        <div class="err-text">{{ nu.err }}</div>
-        <div class="row" style="justify-content: flex-end">
-          <button type="button" class="btn" :disabled="busy" @click="nu.show = false">取消</button>
-          <button class="btn pri" :disabled="busy" data-testid="nu-ok">创建</button>
-        </div>
-      </form>
-    </NModal>
+    <NewUserModal v-model:show="showNew" @created="onCreated" />
   </AdminFrame>
 </template>

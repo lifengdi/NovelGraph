@@ -6,6 +6,7 @@ import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
 import { useUiStore } from '@/stores/ui'
 import { useShortcuts } from '@/composables/useShortcuts'
+import { loadAndApplyPrefs } from '@/composables/useUserPrefs'
 import NotificationBell from './NotificationBell.vue'
 import HelpDrawer from './HelpDrawer.vue'
 import GuideTour from './GuideTour.vue'
@@ -21,6 +22,7 @@ const world = useWorldStore()
 const ring = useKeyringStore()
 const ui = useUiStore()
 useShortcuts()
+void loadAndApplyPrefs() // 登录后/刷新后应用个人偏好（字号、行宽、主题）
 
 const worldId = computed(() => route.params.world as string | undefined)
 const showNewWorld = ref(false)
