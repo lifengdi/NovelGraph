@@ -125,7 +125,7 @@ BEGIN
   IF NOT public.app_is_maint() THEN RAISE EXCEPTION 'maintenance role only' USING ERRCODE = '42501'; END IF;
   IF p_job IS NOT NULL THEN
     SELECT * INTO j FROM public.job WHERE id = p_job FOR UPDATE;
-    IF j IS NULL OR j.kind <> 'delete_account' OR j.status <> 'queued' OR j.created_by <> p_user OR j.params->>'user_id' <> p_user::text
+    IF j IS NULL OR j.kind <> 'delete_account' OR j.status <> 'queued' OR j.created_by IS DISTINCT FROM p_user OR j.params->>'user_id' IS DISTINCT FROM p_user::text   -- 【8.1】params 缺 user_id 时 NULL 比较不能放行
        OR j.created_at > now() - interval '24 hours' THEN
       UPDATE public.job SET status = 'failed', error = 'not authorized' WHERE id = p_job; RETURN;
     END IF;

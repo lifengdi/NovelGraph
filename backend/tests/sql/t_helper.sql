@@ -15,4 +15,12 @@ BEGIN
 EXCEPTION WHEN others THEN
   RETURN 'FAIL 报错: ' || label || ' ← ' || left(SQLERRM, 70);
 END $$;
+-- 必须被拒绝，且错误信息包含指定片段（区分"因为目标原因被拒"和"因别的原因被拒"）
+CREATE FUNCTION t.failmsg(q text, pat text, label text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE q;
+  RETURN 'FAIL（应被拒绝却成功）: ' || label;
+EXCEPTION WHEN others THEN
+  RETURN CASE WHEN SQLERRM LIKE '%' || pat || '%' THEN 'PASS 拒绝: ' ELSE 'FAIL 拒绝原因不符: ' END || label || ' ← ' || left(SQLERRM, 70);
+END $$;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA t TO PUBLIC;
