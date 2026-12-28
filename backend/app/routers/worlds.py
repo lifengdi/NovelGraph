@@ -135,7 +135,11 @@ async def members(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
         SELECT m.user_id, u.username, m.role,
                pk.key_no, pk.fingerprint, encode(pk.ecdh_pub, 'base64') AS ecdh_pub, encode(pk.sign_pub, 'base64') AS sign_pub,
                EXISTS (SELECT 1 FROM world_key k JOIN world w ON w.id = k.world_id
-                        WHERE k.world_id = m.world_id AND k.user_id = m.user_id AND k.key_version = w.key_version) AS has_key
+                        WHERE k.world_id = m.world_id AND k.user_id = m.user_id AND k.key_version = w.key_version) AS has_key,
+               (SELECT k.recipient_key_no FROM world_key k JOIN world w ON w.id = k.world_id
+                 WHERE k.world_id = m.world_id AND k.user_id = m.user_id AND k.key_version = w.key_version) AS granted_key_no,
+               EXISTS (SELECT 1 FROM world_key k JOIN world w ON w.id = k.world_id
+                        WHERE k.world_id = m.world_id AND k.user_id = m.user_id AND k.key_version = (w.rotation->>'to_version')::int) AS has_new_key
           FROM world_member m JOIN app_user u ON u.id = m.user_id
           LEFT JOIN LATERAL (SELECT * FROM user_public_key p WHERE p.user_id = m.user_id ORDER BY key_no DESC LIMIT 1) pk ON true
          WHERE m.world_id = :w ORDER BY m.role, u.username""", w=w)
@@ -319,6 +323,65 @@ class ReencIn(BaseModel):
     key_version: int
 
 
+async def _rotation_target(c: AsyncConnection, w: uuid.UUID) -> int:
+    tv = await db.scalar(c, "SELECT (rotation->>'to_version')::int FROM world WHERE id = :w", w=w)
+    if tv is None:
+        raise ApiError(409, "no_rotation", "当前没有进行中的密钥轮换")
+    return int(tv)
+
+
+@router.get("/worlds/{w}/rotation/events/{eid}")
+async def read_event_cipher(w: uuid.UUID, eid: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    """轮换用：取事件摘要密文（普通事件接口不返回密文）。"""
+    await require_role(c, w, "owner")
+    row = await db.one(c, """SELECT id, summary_cipher, summary_nonce, summary_key_version AS key_version FROM event
+                              WHERE world_id = :w AND id = :id AND summary_cipher IS NOT NULL""", w=w, id=eid)
+    if not row:
+        raise not_found("事件摘要")
+    return crud.norm(row)
+
+
+@router.get("/worlds/{w}/rotation/states/{entity_id}/{chapter_id}")
+async def read_state_cipher(w: uuid.UUID, entity_id: uuid.UUID, chapter_id: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    """轮换用：取状态说明密文（普通状态接口不返回密文）。"""
+    await require_role(c, w, "owner")
+    row = await db.one(c, """SELECT entity_id, chapter_id, note_cipher, note_nonce, note_key_version AS key_version FROM entity_state
+                              WHERE world_id = :w AND entity_id = :e AND chapter_id = :ch AND note_cipher IS NOT NULL""",
+                       w=w, e=entity_id, ch=chapter_id)
+    if not row:
+        raise not_found("状态说明")
+    return crud.norm(row)
+
+
+class SummaryReencIn(BaseModel):
+    cipher: str          # base64(nonce ‖ ct)，和 chapter.summary_cipher 的存法一致
+    key_version: int
+
+
+@router.put("/worlds/{w}/rotation/chapters/{chapter_id}/summary")
+async def reencrypt_chapter_summary(w: uuid.UUID, chapter_id: uuid.UUID, body: SummaryReencIn, c: AsyncConnection = Depends(conn)):
+    """轮换用：重加密章节摘要。章节正文要先换成新版本（key_version 是正文和摘要共用的一列）。"""
+    await require_role(c, w, "owner")
+    tv = await _rotation_target(c, w)
+    if body.key_version != tv:
+        raise ApiError(409, "stale_key_version", f"轮换目标版本是 {tv}", {"expected": tv})
+    cur = await db.one(c, "SELECT key_version, body_cipher IS NOT NULL AS has_body FROM chapter WHERE world_id = :w AND id = :id AND deleted_at IS NULL",
+                       w=w, id=chapter_id)
+    if not cur:
+        raise not_found("章节")
+    if cur["has_body"] and cur["key_version"] != tv:
+        raise ApiError(409, "body_not_rotated", "这一章的正文还没换成新版本密钥，先重加密正文")
+    try:
+        blob = b64d(body.cipher)
+    except Exception:  # noqa: BLE001
+        raise bad_request("cipher 不是合法的 base64")
+    if len(blob) < 12 + 16:
+        raise bad_request("cipher 太短（应为 nonce ‖ 密文）")
+    await db.execute(c, "UPDATE chapter SET summary_cipher = :b, key_version = :kv WHERE world_id = :w AND id = :id",
+                     b=blob, kv=tv, w=w, id=chapter_id)
+    return {"ok": True}
+
+
 @router.put("/worlds/{w}/rotation/revisions/{chapter_id}/{ver}")
 async def reencrypt_revision(w: uuid.UUID, chapter_id: uuid.UUID, ver: int, body: ReencIn, c: AsyncConnection = Depends(conn)):
     await require_role(c, w, "owner")
@@ -348,12 +411,35 @@ async def reencrypt_state(w: uuid.UUID, entity_id: uuid.UUID, chapter_id: uuid.U
 
 
 # ---------------- 清除世界（J3：owner 申请，24 小时等待期，可取消）----------------
+async def _pending_purges(c: AsyncConnection, w: uuid.UUID) -> list[dict]:
+    rs = await db.rows(c, """SELECT j.id, j.created_by, u.username AS created_by_name, j.created_at, j.created_at + interval '24 hours' AS runs_after
+                               FROM job j LEFT JOIN app_user u ON u.id = j.created_by
+                              WHERE j.world_id = :w AND j.kind = 'purge_world' AND j.status = 'queued' ORDER BY j.created_at""", w=w)
+    return [{"job_id": str(r["id"]), "created_by": str(r["created_by"]), "created_by_name": r["created_by_name"],
+             "created_at": r["created_at"], "runs_after": r["runs_after"]} for r in rs]
+
+
+@router.get("/worlds/{w}/purge")
+async def list_purges(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    """等待执行的清除请求（只有所有者能看）。"""
+    await require_role(c, w, "owner")
+    return await _pending_purges(c, w)
+
+
 @router.post("/worlds/{w}/purge")
 async def request_purge(w: uuid.UUID, request: Request, c: AsyncConnection = Depends(conn), p: Principal = Depends(principal)):
     await require_role(c, w, "owner")
+    if await _pending_purges(c, w):
+        raise ApiError(409, "duplicate", "已有一个等待执行的清除请求")
     jid = uuid.uuid4()
-    await db.execute(c, "INSERT INTO job (id, world_id, kind, created_by) VALUES (:id, :w, 'purge_world', :u)", id=jid, w=w, u=p.user_id)
+    was = await db.scalar(c, "SELECT archived_at IS NOT NULL FROM world WHERE id = :w", w=w)
+    await db.execute(c, "INSERT INTO job (id, world_id, kind, params, created_by) VALUES (:id, :w, 'purge_world', CAST(:p AS jsonb), :u)",
+                     id=jid, w=w, p={"was_archived": bool(was)}, u=p.user_id)
     await db.execute(c, "UPDATE world SET archived_at = coalesce(archived_at, now()) WHERE id = :w", w=w)
+    others = await db.rows(c, "SELECT user_id FROM world_member WHERE world_id = :w AND role = 'owner' AND user_id <> :u", w=w, u=p.user_id)
+    for o in others:
+        await db.execute(c, "SELECT notify(:u, :w, 'purge_requested', :t, :l)", u=o["user_id"], w=w,
+                         t=f"{p.username} 申请清除世界，24 小时后执行；可在危险操作页取消", l=f"/w/{w}/settings/danger")
     await audit(c, "world.delete_request", str(w), request)
     return {"job_id": str(jid), "runs_after": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()}
 
@@ -361,9 +447,12 @@ async def request_purge(w: uuid.UUID, request: Request, c: AsyncConnection = Dep
 @router.post("/worlds/{w}/purge/{jid}/cancel")
 async def cancel_purge(w: uuid.UUID, jid: uuid.UUID, request: Request, c: AsyncConnection = Depends(conn)):
     await require_role(c, w, "owner")
+    was = await db.scalar(c, "SELECT params->'was_archived' FROM job WHERE id = :id AND world_id = :w AND kind = 'purge_world'", id=jid, w=w)
     n = await db.execute(c, "UPDATE job SET status = 'cancelled' WHERE id = :id AND world_id = :w AND kind = 'purge_world' AND status = 'queued'",
                          id=jid, w=w)
     if not n:
         raise not_found("清除请求")
+    if was is False:    # 申请时世界还没归档：取消后恢复
+        await db.execute(c, "UPDATE world SET archived_at = NULL WHERE id = :w", w=w)
     await audit(c, "world.delete_cancel", str(w), request)
     return {"ok": True}

@@ -17,6 +17,7 @@ async def test_dashboard(admin):
     assert j["stats"]["entities_by_type"] == {"人物": 2, "法宝": 1} and j["stats"]["chapters"] == 2 and j["stats"]["words"] == 5
     assert j["books"][0]["name"] == "凡人" and j["books"][0]["n_chapters"] == 2 and j["books"][0]["words"] == 5
     assert j["open_violations"] == 0 and j["pending_suggestions"] == 0
+    assert j["foreshadows"] == {"open": 0, "paid": 0} and j["queued_tasks"] == 0 and j["sync_batches"] == []
     assert 0 < len(j["recent"]) <= 20 and j["recent"][0]["at"] >= j["recent"][-1]["at"]
     assert any(r["tbl"] == "entity" and r["label"] == "法宝一" for r in j["recent"])
     # 最近修改最多 20 条

@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -14,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import db
+from ..config import get_settings
 from ..deps import Principal, admin, client_ip
 from ..errors import ApiError, bad_request, not_found
 from ..security import hash_password, new_token
@@ -144,7 +146,7 @@ async def audit_log(q: str = "", user: str | None = None, action: str | None = N
 async def backups(p: Principal = Depends(admin)):
     # 所有管理员的备份任务都要列出来；job 对鉴权连接只能看到自己建的，这里用维护连接只读查询
     async with db.tx("cron") as c:
-        return await db.rows(c, """SELECT id, kind, status, size_bytes, error, created_at, result_key FROM job
+        return await db.rows(c, """SELECT id, kind, status, size_bytes, error, created_at, result_key, params FROM job
                                    WHERE kind IN ('backup','restore') ORDER BY created_at DESC LIMIT 30""")
 
 
@@ -186,4 +188,15 @@ async def info(p: Principal = Depends(admin)):
         ver = await db.scalar(c, "SELECT version()")
         n_users = await db.scalar(c, "SELECT count(*) FROM app_user")
     import platform
-    return {"app_version": "1.0.0", "postgres": ver, "python": platform.python_version(), "users": n_users}
+    async with db.tx("cron") as c:  # 设备与库大小对鉴权连接不可见（RLS），用维护连接只读查询
+        db_size = await db.scalar(c, "SELECT pg_database_size(current_database())")
+        workers = await db.scalar(c, "SELECT count(*) FROM device_token WHERE revoked_at IS NULL AND last_seen > now() - interval '3 minutes'")
+        vec = await db.scalar(c, "SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+    obj = 0
+    root = Path(get_settings().object_store_dir)
+    if root.is_dir():  # shortcut: 目录遍历求和，对象很多时改成定时统计缓存
+        obj = sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
+    return {"app_version": "1.0.0", "postgres": ver, "python": platform.python_version(), "users": n_users,
+            "db_size_bytes": db_size, "object_store_bytes": obj, "workers_online": workers, "pgvector": vec, "db_ok": True,
+            "rate_limits": {"global_per_minute": get_settings().global_rate_per_minute, "ask_per_minute": get_settings().ask_rate_per_minute,
+                            "export_per_hour": get_settings().export_rate_per_hour}}

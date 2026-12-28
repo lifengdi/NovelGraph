@@ -88,6 +88,12 @@ async def test_all_nine_templates_hit(admin):
     assert "天剑阁外门弟子" in by["similar_names"][0]["message"]
     assert [v["subject_ids"] for v in by["required_field"]] == [[str(nofield)]]
     assert all(v["severity"] in ("error", "warn", "info") and v["message"] for v in vs)
+    # subjects 解析出名称和类型，伏笔违规指向 foreshadow；severity 过滤
+    assert by["required_field"][0]["subjects"] == [{"id": str(nofield), "kind": "entity", "name": "没写灵根", "type": "人物"}]
+    assert by["foreshadow_overdue"][0]["subjects"][0]["kind"] == "foreshadow"
+    sev = by["required_field"][0]["severity"]
+    only = (await admin.get(f"/worlds/{w}/violations", params={"status": "open", "severity": sev})).json()
+    assert only and all(v["severity"] == sev for v in only)
 
     # 去重：再跑一次不新增
     assert (await admin.post(f"/worlds/{w}/rules/run")).json()["new"] == 0

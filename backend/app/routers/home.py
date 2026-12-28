@@ -41,7 +41,14 @@ async def dashboard(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
         r["label"] = snap.get(LABEL.get(r["tbl"], ""), None)
     violations = await db.scalar(c, "SELECT count(*) FROM rule_violation WHERE world_id = :w AND status = 'open'", w=w)
     suggestions = await db.scalar(c, "SELECT count(*) FROM ai_suggestion WHERE world_id = :w AND status = 'pending'", w=w)
+    fs = {r["status"]: r["n"] for r in await db.rows(
+        c, "SELECT status, count(*) AS n FROM foreshadow WHERE world_id = :w AND deleted_at IS NULL GROUP BY status", w=w)}
+    queued = await db.scalar(c, "SELECT count(*) FROM ai_task WHERE world_id = :w AND status IN ('queued','running')", w=w)
+    batches = await db.rows(c, """SELECT b.id, b.chapter_id, b.mode, b.n_changes, b.created_at, b.undone_at, u.username AS created_by_name
+                                    FROM sync_batch b LEFT JOIN app_user u ON u.id = b.created_by
+                                   WHERE b.world_id = :w ORDER BY b.created_at DESC LIMIT 5""", w=w)
     return {"world": crud.norm(world), "role": role, "books": [crud.norm(b) for b in books],
             "stats": {"entities_by_type": by_type, "entities": sum(by_type.values()), "relations": n_rel,
                       "chapters": totals["chapters"], "words": totals["words"], "books": len(books)},
-            "recent": recent, "open_violations": violations, "pending_suggestions": suggestions}
+            "recent": recent, "open_violations": violations, "pending_suggestions": suggestions,
+            "foreshadows": {"open": fs.get("open", 0), "paid": fs.get("paid", 0)}, "queued_tasks": queued, "sync_batches": batches}

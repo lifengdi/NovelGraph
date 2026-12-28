@@ -34,7 +34,7 @@ createdb --maintenance-db="$SUPERUSER_DATABASE_URL" "$DB"
 echo "2) 超级用户执行 bootstrap（角色、库级权限、扩展）"
 SUPERUSER_DATABASE_URL="$SU_DB" "$PY" -m ops.bootstrap_db
 echo "3) pg_restore"
-pg_restore --no-owner --role=novel_owner -d "$SU_DB" "$DUMP"
+pg_restore --no-owner --no-comments --role=novel_owner -d "$SU_DB" "$DUMP"
 echo "4) CI 守卫（必须 0 行）"
 OUT="$(psql "$SU_DB" -At -f sql/ci_guard.sql)"
 if [ -n "$OUT" ]; then echo "CI 守卫有输出，恢复不合格：" >&2; echo "$OUT" >&2; exit 1; fi

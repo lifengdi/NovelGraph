@@ -213,10 +213,10 @@ def _check_coords(kind: str, coords: list) -> None:
     if kind == "point":
         ok = pt(coords) or (len(coords) == 1 and pt(coords[0]))
     else:
-        need = 2 if kind == "polyline" else 3
+        need = 1 if kind == "polyline" else 3   # 路线可以只有起点（map_stop 建议也会产生单站路线）
         ok = len(coords) >= need and all(pt(p) for p in coords)
     if not ok:
-        raise bad_request({"point": "点要素需要一个坐标 [x, y]", "polyline": "路线至少两个点 [[x,y],…]",
+        raise bad_request({"point": "点要素需要一个坐标 [x, y]", "polyline": "路线至少一个点 [[x,y],…]",
                            "polygon": "区域至少三个点 [[x,y],…]"}[kind])
 
 

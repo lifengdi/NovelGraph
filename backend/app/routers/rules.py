@@ -103,13 +103,27 @@ async def check(w: uuid.UUID, body: CheckIn, c: AsyncConnection = Depends(conn))
 
 @router.get("/worlds/{w}/violations")
 async def violations(w: uuid.UUID, status: Literal["open", "ignored", "fixed"] | None = None,
+                     severity: Literal["error", "warn", "info"] | None = None,
                      limit: int = Query(100, ge=1, le=500), after: int | None = None, c: AsyncConnection = Depends(conn)):
+    """subjects：把 subject_ids 解析成 [{id, kind, name}]（entity / foreshadow），前端据此跳转。"""
     await require_role(c, w, "viewer")
-    return await db.rows(c, """SELECT v.id, v.rule_id, r.template, r.severity, v.subject_ids, v.message, v.status, v.found_at
-                                 FROM rule_violation v JOIN rule r ON r.id = v.rule_id
-                                WHERE v.world_id = :w AND (CAST(:s AS text) IS NULL OR v.status = :s)
-                                  AND (CAST(:after AS bigint) IS NULL OR v.id > :after)
-                                ORDER BY v.id LIMIT :lim""", w=w, s=status, after=after, lim=limit)
+    rs = await db.rows(c, """SELECT v.id, v.rule_id, r.template, r.severity, v.subject_ids, v.message, v.status, v.found_at
+                               FROM rule_violation v JOIN rule r ON r.id = v.rule_id
+                              WHERE v.world_id = :w AND (CAST(:s AS text) IS NULL OR v.status = :s)
+                                AND (CAST(:sev AS text) IS NULL OR r.severity = :sev)
+                                AND (CAST(:after AS bigint) IS NULL OR v.id > :after)
+                              ORDER BY v.id LIMIT :lim""", w=w, s=status, sev=severity, after=after, lim=limit)
+    ids = sorted({i for r in rs for i in (r["subject_ids"] or [])}, key=str)
+    names: dict[str, dict] = {}
+    if ids:
+        arr = "ARRAY(SELECT CAST(jsonb_array_elements_text(CAST(:ids AS jsonb)) AS uuid))"
+        for kind, sql in (("entity", f"SELECT id, name, type FROM entity WHERE world_id = :w AND id = ANY({arr})"),
+                          ("foreshadow", f"SELECT id, title AS name, NULL AS type FROM foreshadow WHERE world_id = :w AND id = ANY({arr})")):
+            for x in await db.rows(c, sql, w=w, ids=[str(i) for i in ids]):
+                names[str(x["id"])] = {"id": str(x["id"]), "kind": kind, "name": x["name"], "type": x["type"]}
+    for r in rs:
+        r["subjects"] = [names.get(str(i), {"id": str(i), "kind": "unknown", "name": None, "type": None}) for i in (r["subject_ids"] or [])]
+    return rs
 
 
 async def _set_status(c, w, vid, frm: list[str], to: str):

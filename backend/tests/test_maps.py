@@ -70,7 +70,10 @@ async def test_features(admin):
                                        "chapters": [1, 10], "style": {"color": "#f00"}})).json()
     poly = (await ed.post(base, json={"kind": "polygon", "coords": [[0, 0], [10, 0], [10, 10]], "name": "南境", "label_pos": [5, 5]})).json()
     assert poly["label_pos"] == [5, 5] and route["chapters"] == [1, 10]
-    assert (await ed.post(base, json={"kind": "polyline", "coords": [[1, 1]]})).status_code == 422
+    assert (await ed.post(base, json={"kind": "polyline", "coords": []})).status_code == 422
+    one = await ed.post(base, json={"kind": "polyline", "coords": [[1, 1]]})       # 只有起点的路线（前端逐站添加）
+    assert one.status_code == 200, one.text
+    assert (await ed.delete(f"{p}/map-features/{one.json()['id']}")).status_code == 200
     assert (await ed.post(base, json={"kind": "polygon", "coords": [[1, 1], [2, 2]]})).status_code == 422
     assert (await ed.post(base, json={"kind": "circle", "coords": [1, 1]})).status_code == 422
     assert (await ed.post(base, json={"kind": "point", "coords": [1, 1], "chapters": [1, 2]})).status_code == 422   # 缺 book_id
