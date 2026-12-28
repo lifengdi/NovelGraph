@@ -111,7 +111,7 @@ async function toggleOutline() {
     const next = !outlineEnc.value
     const s = await api.put<Record<string, unknown>>(`/worlds/${w.value!.id}/settings`, { encrypt_outline: next })
     world.current = { ...w.value!, settings: s }
-    msg.success(next ? '已开启：之后新写的大纲、章纲、隐藏设定会在浏览器加密' : '已关闭')
+    msg.success(next ? '已记录开关；一期暂不支持大纲加密，这些字段仍为 C 级（明文）' : '已关闭')
   } catch (e) {
     msg.error(errText(e))
   } finally {
@@ -346,7 +346,7 @@ const parts = computed(() => {
             </label>
             <div class="small muted">
               这些内容默认是明文存在云端（靠访问控制保护），但会泄露剧情梗概（谁在第几章死、谁和谁结为道侣）。
-              打开后它们改按正文同级处理：在浏览器加密、云端只存密文；代价是这些字段不能在云端检索。
+              <b>一期暂不支持大纲加密：</b>打开开关只会记录你的意愿，章纲、钩子、隐藏设定的字段仍为 C 级（明文存放），大纲页和编辑器侧栏会显示提示。
             </div>
           </div>
 

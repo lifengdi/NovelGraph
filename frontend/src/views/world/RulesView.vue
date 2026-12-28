@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 
@@ -21,6 +22,7 @@ const LV = { error: ['p-err', '错误'], warn: ['p-warn', '警告'], info: ['p-i
 const ST = { open: '待处理', ignored: '已忽略', fixed: '已修复' } as const
 
 const world = useWorldStore()
+const { write: canWrite, owner: isOwner } = useCan()
 const router = useRouter()
 const msg = useMessage()
 const wid = computed(() => world.current?.id ?? '')
@@ -94,7 +96,7 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
   <div>
     <div class="row" style="margin-bottom: 12px">
       <h2 style="margin: 0">一致性检查</h2>
-      <button class="btn pri" :disabled="running || !world.canWrite" @click="runAll">{{ running ? '检查中…' : '全量检查' }}</button>
+      <button class="btn pri" :disabled="running || !canWrite" @click="runAll">{{ running ? '检查中…' : '全量检查' }}</button>
       <span class="muted small">{{ lastRun }}</span>
     </div>
     <LoadingSkeleton v-if="loading && !items.length && !rules.length" />
@@ -123,18 +125,18 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
             <td>
               <div class="row" style="flex-wrap: nowrap">
                 <button v-if="v.subjects[0] && v.subjects[0].kind !== 'unknown'" class="btn sm" @click="locate(v.subjects[0])">定位</button>
-                <button v-if="v.status === 'open'" class="btn sm" :disabled="!world.canWrite" @click="act(v, 'ignore')">忽略</button>
-                <button v-else class="btn sm" :disabled="!world.canWrite" @click="act(v, 'reopen')">重新打开</button>
+                <button v-if="v.status === 'open'" class="btn sm" :disabled="!canWrite" @click="act(v, 'ignore')">忽略</button>
+                <button v-else class="btn sm" :disabled="!canWrite" @click="act(v, 'reopen')">重新打开</button>
               </div>
             </td>
           </tr>
         </table>
       </div>
       <div class="card" style="margin-top: 14px">
-        <h3>启用的规则 <span class="muted small">{{ world.isOwner ? '勾选即启用或停用' : '只有所有者能改规则' }}</span></h3>
+        <h3>启用的规则 <span class="muted small">{{ isOwner ? '勾选即启用或停用' : '只有所有者能改规则' }}</span></h3>
         <div class="small">
           <label v-for="r in rules" :key="r.id" style="display: inline-block; width: 32%; margin-bottom: 4px">
-            <input type="checkbox" :checked="r.enabled" :disabled="!world.isOwner" @change="toggle(r)" />
+            <input type="checkbox" :checked="r.enabled" :disabled="!isOwner" @change="toggle(r)" />
             <code>{{ r.template }}</code> {{ tpl(r.template) }} <span class="pill" :class="LV[r.severity as 'error' | 'warn' | 'info']?.[0]">{{ LV[r.severity as 'error' | 'warn' | 'info']?.[1] }}</span>
           </label>
           <span v-if="!rules.length" class="muted">还没有规则</span>

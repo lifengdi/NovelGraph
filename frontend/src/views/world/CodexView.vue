@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import type { EntityRow } from '@/components/entity/EntityFormModal.vue'
@@ -14,6 +15,7 @@ import { errText, useSchemaStore } from '@/components/entity/schemaStore'
 const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const sch = useSchemaStore()
 const msg = useMessage()
 const w = computed(() => route.params.world as string)
@@ -78,7 +80,7 @@ async function exportXlsx() {
       <span class="muted small">每个类型一张表，字段是列；点一行打开详情。</span>
       <span class="row" style="margin-left: auto">
         <label v-if="world.bookId" class="small"><input v-model="bookOnly" type="checkbox" /> 只导出本书</label>
-        <button v-if="world.canWrite" class="btn pri" :disabled="exporting" @click="exportXlsx">{{ exporting ? '生成中…' : '⬇ 导出 Excel' }}</button>
+        <button v-if="canWrite" class="btn pri" :disabled="exporting" @click="exportXlsx">{{ exporting ? '生成中…' : '⬇ 导出 Excel' }}</button>
       </span>
     </div>
     <LoadingSkeleton v-if="loading" :rows="6" />

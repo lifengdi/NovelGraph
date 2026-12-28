@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { errText } from './util'
 
@@ -25,6 +26,7 @@ const STATUS: Record<string, { name: string; cls: string }> = {
 const ACT: Record<string, string> = { create: '新建', merge: '合并', skip: '跳过' }
 
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const msg = useMessage()
 const file = ref<File | null>(null)
 const job = ref<Job | null>(null)
@@ -121,10 +123,10 @@ async function commit() {
     <h3>导入</h3>
     <p class="muted small">支持：NovelGraph 导出包（zip / Markdown / JSON）、设定 Markdown（例如 books/ 目录打包的 zip）、JSON、CSV。上限 20MB。</p>
     <div class="row">
-      <input type="file" accept=".md,.markdown,.zip,.json,.csv" aria-label="选择导入文件" :disabled="!world.canWrite" @change="pick" />
-      <button class="btn pri" :disabled="!file || busy || !world.canWrite" @click="upload">{{ busy && !pv ? '解析中…' : '上传并预览' }}</button>
+      <input type="file" accept=".md,.markdown,.zip,.json,.csv" aria-label="选择导入文件" :disabled="!canWrite" @change="pick" />
+      <button class="btn pri" :disabled="!file || busy || !canWrite" @click="upload">{{ busy && !pv ? '解析中…' : '上传并预览' }}</button>
     </div>
-    <p v-if="!world.canWrite" class="small muted">只有编辑者和所有者可以导入。</p>
+    <p v-if="!canWrite" class="small muted">只有编辑者和所有者可以导入。</p>
     <div class="err-text">{{ err }}</div>
 
     <div v-if="result" class="card" style="margin-top: 10px; border-color: var(--ok)">

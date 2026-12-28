@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -22,6 +23,7 @@ interface BookNode { id: string; name: string; volumes: Vol[] }
 const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const msg = useMessage()
 const w = computed(() => route.params.world as string)
 
@@ -122,7 +124,7 @@ const onCreated = async (id: string) => {
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
       </select>
       <span class="muted small">共 {{ chapters.length }} 章 · {{ fmtWords(chapters.reduce((s, c) => s + (c.word_count ?? 0), 0)) }} 字</span>
-      <button v-if="world.canWrite" class="btn sm pri" style="margin-left: auto" @click="showNew = true">＋ 新建章节</button>
+      <button v-if="canWrite" class="btn sm pri" style="margin-left: auto" @click="showNew = true">＋ 新建章节</button>
     </div>
 
     <LoadingSkeleton v-if="loading" :rows="6" />
@@ -135,7 +137,7 @@ const onCreated = async (id: string) => {
           <span class="muted small">{{ b.total }} 章 · 已写 {{ b.written }} 章 · {{ fmtWords(b.words) }} 字</span>
         </div>
         <EmptyState v-if="!b.total" title="这本书还没有章节" hint="可以直接新建章节，或到大纲页先写章纲">
-          <button v-if="world.canWrite" class="btn pri" @click="showNew = true">＋ 新建章节</button>
+          <button v-if="canWrite" class="btn pri" @click="showNew = true">＋ 新建章节</button>
         </EmptyState>
         <div v-for="g in b.groups" :key="g.key" class="card" style="margin-bottom: 10px; padding: 0">
           <div class="row" style="padding: 10px 14px; background: var(--panel2); border-radius: 10px 10px 0 0">
@@ -143,7 +145,7 @@ const onCreated = async (id: string) => {
           </div>
           <table>
             <thead>
-              <tr><th style="width: 80px">章号</th><th style="width: 180px">标题</th><th style="width: 150px">字数 / 目标</th><th style="width: 80px">状态</th><th>章纲摘要</th><th v-if="world.canWrite" style="width: 120px" /></tr>
+              <tr><th style="width: 80px">章号</th><th style="width: 180px">标题</th><th style="width: 150px">字数 / 目标</th><th style="width: 80px">状态</th><th>章纲摘要</th><th v-if="canWrite" style="width: 120px" /></tr>
             </thead>
             <tbody>
               <tr v-for="c in g.rows" :key="c.id" class="click" @click="open(c)">
@@ -155,7 +157,7 @@ const onCreated = async (id: string) => {
                 </td>
                 <td><span class="pill" :class="c.has_body ? 'p-ok' : 'p-warn'">{{ c.has_body ? '已写' : '未写' }}</span></td>
                 <td class="small">{{ c.outline || '—' }}<div v-if="c.hook" class="muted">钩子：{{ c.hook }}</div></td>
-                <td v-if="world.canWrite" @click.stop>
+                <td v-if="canWrite" @click.stop>
                   <div class="row" style="gap: 6px">
                     <button class="btn sm" @click="open(c)">编辑</button>
                     <button class="btn sm" style="color: var(--err)" @click="askDelete(c)">删除</button>

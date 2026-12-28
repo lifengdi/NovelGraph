@@ -56,23 +56,25 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 600px; max-height: 86vh; overflow: auto" @submit.prevent="submit">
-      <h2>记录状态变化 · {{ entity.name }}</h2>
-      <label class="field">
-        <span>从第几章起 *（《{{ world.book?.name }}》）</span>
-        <select v-model="chapterId" class="input"><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></select>
-      </label>
-      <div class="small muted" style="margin-bottom: 8px">只填变化的字段，其余沿用上一条。输入框里的灰字是当前值。</div>
-      <div class="grid g2" style="gap: 0 10px">
-        <label v-for="k in keys" :key="k" class="field"><span>{{ k }}</span><input v-model="vals[k]" class="input" :placeholder="current[k] == null ? '' : String(current[k])" /></label>
-      </div>
-      <div class="grid g2" style="gap: 0 10px">
-        <label class="field"><span>新字段名（可空）</span><input v-model="extra.k" class="input" /></label>
-        <label class="field"><span>新字段值</span><input v-model="extra.v" class="input" /></label>
-      </div>
-      <label class="field"><span>状态说明（明文，所有成员可见）</span><input v-model="note" class="input" /></label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+    <div>
+      <form class="card" style="width: 600px; max-height: 86vh; overflow: auto" @submit.prevent="submit">
+        <h2>记录状态变化 · {{ entity.name }}</h2>
+        <label class="field">
+          <span>从第几章起 *（《{{ world.book?.name }}》）</span>
+          <select v-model="chapterId" class="input"><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></select>
+        </label>
+        <div class="small muted" style="margin-bottom: 8px">只填变化的字段，其余沿用上一条。输入框里的灰字是当前值。</div>
+        <div class="grid g2" style="gap: 0 10px">
+          <label v-for="k in keys" :key="k" class="field"><span>{{ k }}</span><input v-model="vals[k]" class="input" :placeholder="current[k] == null ? '' : String(current[k])" /></label>
+        </div>
+        <div class="grid g2" style="gap: 0 10px">
+          <label class="field"><span>新字段名（可空）</span><input v-model="extra.k" class="input" /></label>
+          <label class="field"><span>新字段值</span><input v-model="extra.v" class="input" /></label>
+        </div>
+        <label class="field"><span>状态说明（明文，所有成员可见）</span><input v-model="note" class="input" /></label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
 </template>

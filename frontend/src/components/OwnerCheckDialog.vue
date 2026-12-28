@@ -11,7 +11,8 @@ const changed = computed(() => world.keyState === 'owner_changed')
 
 <template>
   <NModal :show="show" :mask-closable="false">
-    <div v-if="world.ownerCheck" class="card" style="width: 480px" role="alertdialog" aria-label="核对所有者安全码">
+    <div class="card" style="width: 480px" role="alertdialog" aria-label="核对所有者安全码">
+      <template v-if="world.ownerCheck">
       <h3>{{ changed ? '⚠ 所有者的安全码变了' : '核对所有者安全码' }}</h3>
       <p v-if="!changed" class="small muted">
         你第一次进入这个世界。请用电话、当面或其他渠道，和所有者 <b>{{ world.ownerCheck.name }}</b> 核对下面的安全码。一致再继续，不一致说明密钥可能被替换。
@@ -25,6 +26,7 @@ const changed = computed(() => world.keyState === 'owner_changed')
         <button class="btn" @click="world.keyState = 'waiting_owner'">暂不核对（只看设定）</button>
         <button class="btn pri" @click="world.confirmOwner()">{{ changed ? '已重新核对，信任新的安全码' : '已核对，一致' }}</button>
       </div>
+      </template>
     </div>
   </NModal>
 </template>

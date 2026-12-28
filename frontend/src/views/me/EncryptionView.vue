@@ -160,33 +160,37 @@ async function rotate() {
     </template>
 
     <NModal v-model:show="showRec" :mask-closable="!recBusy">
-      <form class="card" style="width: 420px" role="dialog" aria-label="重新生成恢复码" @submit.prevent="newRecovery">
-        <h3>重新生成恢复码</h3>
-        <p class="small muted">旧恢复码立即作废。需要先确认当前加密口令和登录密码。</p>
-        <label class="field"><span>当前加密口令</span><input v-model="recP" class="input" style="width: 100%" type="password" data-testid="rec-pass"></label>
-        <label class="field"><span>登录密码</span><input v-model="recPw" class="input" style="width: 100%" type="password" data-testid="rec-pw"></label>
-        <div class="err-text" role="alert">{{ recErr }}</div>
-        <div class="row" style="justify-content: flex-end">
-          <button type="button" class="btn" :disabled="recBusy" @click="showRec = false">取消</button>
-          <button class="btn pri" :disabled="recBusy || !recP || !recPw" data-testid="rec-ok">{{ recBusy ? '处理中…' : '生成' }}</button>
-        </div>
-      </form>
+      <div>
+        <form class="card" style="width: 420px" role="dialog" aria-label="重新生成恢复码" @submit.prevent="newRecovery">
+          <h3>重新生成恢复码</h3>
+          <p class="small muted">旧恢复码立即作废。需要先确认当前加密口令和登录密码。</p>
+          <label class="field"><span>当前加密口令</span><input v-model="recP" class="input" style="width: 100%" type="password" data-testid="rec-pass"></label>
+          <label class="field"><span>登录密码</span><input v-model="recPw" class="input" style="width: 100%" type="password" data-testid="rec-pw"></label>
+          <div class="err-text" role="alert">{{ recErr }}</div>
+          <div class="row" style="justify-content: flex-end">
+            <button type="button" class="btn" :disabled="recBusy" @click="showRec = false">取消</button>
+            <button class="btn pri" :disabled="recBusy || !recP || !recPw" data-testid="rec-ok">{{ recBusy ? '处理中…' : '生成' }}</button>
+          </div>
+        </form>
+      </div>
     </NModal>
 
     <NModal v-model:show="showRot" :mask-closable="!rotBusy">
-      <form class="card" style="width: 460px" role="alertdialog" aria-label="更换密钥对" @submit.prevent="rotate">
-        <h3 style="color: var(--err)">更换密钥对</h3>
-        <p class="small">此操作不能撤销。新密钥对会配新的加密口令和新的恢复码。</p>
-        <label class="field"><span>新加密口令（至少 12 位）</span><input v-model="rotP" class="input" style="width: 100%" type="password" autocomplete="new-password" data-testid="rot-p"></label>
-        <label class="field"><span>再输一次</span><input v-model="rotP2" class="input" style="width: 100%" type="password" autocomplete="new-password" data-testid="rot-p2"></label>
-        <label class="field"><span>登录密码</span><input v-model="rotPw" class="input" style="width: 100%" type="password" data-testid="rot-pw"></label>
-        <label class="field"><span>输入"更换密钥对"确认</span><input v-model="rotConfirm" class="input" style="width: 100%" data-testid="rot-confirm"></label>
-        <div class="err-text" role="alert">{{ rotErr }}</div>
-        <div class="row" style="justify-content: flex-end">
-          <button type="button" class="btn" :disabled="rotBusy" @click="showRot = false">取消</button>
-          <button class="btn pri" style="background: var(--err); border-color: var(--err)" :disabled="rotBusy || !rotP || !rotPw" data-testid="rot-ok">{{ rotBusy ? '处理中…' : '更换' }}</button>
-        </div>
-      </form>
+      <div>
+        <form class="card" style="width: 460px" role="alertdialog" aria-label="更换密钥对" @submit.prevent="rotate">
+          <h3 style="color: var(--err)">更换密钥对</h3>
+          <p class="small">此操作不能撤销。新密钥对会配新的加密口令和新的恢复码。</p>
+          <label class="field"><span>新加密口令（至少 12 位）</span><input v-model="rotP" class="input" style="width: 100%" type="password" autocomplete="new-password" data-testid="rot-p"></label>
+          <label class="field"><span>再输一次</span><input v-model="rotP2" class="input" style="width: 100%" type="password" autocomplete="new-password" data-testid="rot-p2"></label>
+          <label class="field"><span>登录密码</span><input v-model="rotPw" class="input" style="width: 100%" type="password" data-testid="rot-pw"></label>
+          <label class="field"><span>输入"更换密钥对"确认</span><input v-model="rotConfirm" class="input" style="width: 100%" data-testid="rot-confirm"></label>
+          <div class="err-text" role="alert">{{ rotErr }}</div>
+          <div class="row" style="justify-content: flex-end">
+            <button type="button" class="btn" :disabled="rotBusy" @click="showRot = false">取消</button>
+            <button class="btn pri" style="background: var(--err); border-color: var(--err)" :disabled="rotBusy || !rotP || !rotPw" data-testid="rot-ok">{{ rotBusy ? '处理中…' : '更换' }}</button>
+          </div>
+        </form>
+      </div>
     </NModal>
 
     <CodesModal v-model:show="showWords" title="新的恢复码" hint="抄在纸上，放在安全的地方。忘记加密口令时只有它能救你，关闭后不会再显示。" :codes="words" numbered :cols="4" />

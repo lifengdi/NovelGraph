@@ -31,16 +31,18 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 480px" @submit.prevent="submit">
-      <h2>新建书</h2>
-      <label class="field"><span>书名 *</span><input v-model="form.name" class="input" /></label>
-      <label class="field"><span>在本世界里的顺序</span><input v-model.number="form.seq" class="input" type="number" min="1" /></label>
-      <label class="field"><span>简介</span><textarea v-model="form.summary" class="input" style="min-height: 56px" /></label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row">
-        <button class="btn pri" type="submit" :disabled="busy">保存</button>
-        <button class="btn" type="button" @click="show = false">取消</button>
-      </div>
-    </form>
+    <div>
+      <form class="card" style="width: 480px" @submit.prevent="submit">
+        <h2>新建书</h2>
+        <label class="field"><span>书名 *</span><input v-model="form.name" class="input" /></label>
+        <label class="field"><span>在本世界里的顺序</span><input v-model.number="form.seq" class="input" type="number" min="1" /></label>
+        <label class="field"><span>简介</span><textarea v-model="form.summary" class="input" style="min-height: 56px" /></label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row">
+          <button class="btn pri" type="submit" :disabled="busy">保存</button>
+          <button class="btn" type="button" @click="show = false">取消</button>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>

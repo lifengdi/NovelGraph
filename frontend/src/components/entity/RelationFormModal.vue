@@ -56,23 +56,25 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 600px" @submit.prevent="submit">
-      <h2>新建关系</h2>
-      <div class="grid g2" style="gap: 10px">
-        <div class="field"><span>起点 *</span><div v-if="src" class="tag" style="margin: 0">{{ src.name }}</div><EntityPicker v-else v-model="form.src" :world-id="worldId" /></div>
-        <div class="field"><span>终点 *</span><EntityPicker v-model="form.dst" :world-id="worldId" /></div>
-      </div>
-      <label class="field">
-        <span>关系类型</span>
-        <select v-model="form.type" class="input"><option v-for="t in sch.relTypes" :key="t.name" :value="t.name">{{ t.name }}{{ t.symmetric ? '（双向）' : '' }}</option></select>
-      </label>
-      <div v-if="meta" class="small muted" style="margin: -6px 0 8px">
-        {{ meta.symmetric ? '双向关系，起点终点可互换' : '起点 → 终点' }}<template v-if="meta.src_types.length">；起点限 {{ meta.src_types.join('/') }}</template><template v-if="meta.dst_types.length">；终点限 {{ meta.dst_types.join('/') }}</template><template v-if="meta.temporal">；必须填章节区间</template><template v-if="meta.exclusive">；同一时间只能有一个</template>
-      </div>
-      <div class="field"><span>章节区间（《{{ world.book?.name ?? '未选书' }}》；终点章留空 = 至今）</span><RangeInput v-model="range" /></div>
-      <label class="field"><span>备注</span><input v-model="form.note" class="input" /></label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+    <div>
+      <form class="card" style="width: 600px" @submit.prevent="submit">
+        <h2>新建关系</h2>
+        <div class="grid g2" style="gap: 10px">
+          <div class="field"><span>起点 *</span><div v-if="src" class="tag" style="margin: 0">{{ src.name }}</div><EntityPicker v-else v-model="form.src" :world-id="worldId" /></div>
+          <div class="field"><span>终点 *</span><EntityPicker v-model="form.dst" :world-id="worldId" /></div>
+        </div>
+        <label class="field">
+          <span>关系类型</span>
+          <select v-model="form.type" class="input"><option v-for="t in sch.relTypes" :key="t.name" :value="t.name">{{ t.name }}{{ t.symmetric ? '（双向）' : '' }}</option></select>
+        </label>
+        <div v-if="meta" class="small muted" style="margin: -6px 0 8px">
+          {{ meta.symmetric ? '双向关系，起点终点可互换' : '起点 → 终点' }}<template v-if="meta.src_types.length">；起点限 {{ meta.src_types.join('/') }}</template><template v-if="meta.dst_types.length">；终点限 {{ meta.dst_types.join('/') }}</template><template v-if="meta.temporal">；必须填章节区间</template><template v-if="meta.exclusive">；同一时间只能有一个</template>
+        </div>
+        <div class="field"><span>章节区间（《{{ world.book?.name ?? '未选书' }}》；终点章留空 = 至今）</span><RangeInput v-model="range" /></div>
+        <label class="field"><span>备注</span><input v-model="form.note" class="input" /></label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
 </template>

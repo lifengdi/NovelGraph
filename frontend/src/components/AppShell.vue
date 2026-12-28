@@ -5,6 +5,7 @@ import { useSessionStore } from '@/stores/session'
 import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
 import { useUiStore } from '@/stores/ui'
+import { useCan } from '@/composables/useCan'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { loadAndApplyPrefs } from '@/composables/useUserPrefs'
 import NotificationBell from './NotificationBell.vue'
@@ -21,6 +22,7 @@ const session = useSessionStore()
 const world = useWorldStore()
 const ring = useKeyringStore()
 const ui = useUiStore()
+const can = useCan()
 useShortcuts()
 void loadAndApplyPrefs() // 登录后/刷新后应用个人偏好（字号、行宽、主题）
 
@@ -31,7 +33,7 @@ const newMenu = ref(false)
 const userMenu = ref(false)
 const search = ref('')
 const searchEl = ref<HTMLInputElement>()
-const loading = ref(false)
+const loading = ref(!!route.params.world) // 世界页刷新时先等 enterWorld 取到世界，各页才能放心读 world.current
 const loadError = ref('')
 
 const NAV: { name: string; icon: string; label: string }[] = [
@@ -179,16 +181,16 @@ const lockText = computed(() => (ring.unlocked ? '🔓 正文已解锁' : '🔒 
         <select v-if="inWorld" class="input" style="width: 150px" aria-label="切换书" :value="world.bookId ?? ''" @change="onBookChange">
           <option v-if="!world.books.length" value="">（还没有书）</option>
           <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
-          <option value="__new">＋ 新建书…</option>
+          <option v-if="can.write.value" value="__new">＋ 新建书…</option>
         </select>
         <input ref="searchEl" v-model="search" class="input search" placeholder="搜索设定、章节、意思相近的内容……（⌘K，回车）" @keydown.enter="doSearch" />
         <div class="right">
           <div v-if="inWorld" style="position: relative" data-menu>
             <button class="btn pri" @click="newMenu = !newMenu">＋ 新建</button>
             <div v-if="newMenu" class="card" style="position: absolute; right: 0; top: 40px; width: 150px; z-index: 12; padding: 6px">
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewBook = true), (newMenu = false))">📘 书</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="go('chapters')">✍ 章节</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((newMenu = false), router.push({ name: 'entities', params: { world: worldId }, query: { new: String(Date.now()) } }))">📇 设定</button>
+              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewBook = true), (newMenu = false))">📘 书</button>
+              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="go('chapters')">✍ 章节</button>
+              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="((newMenu = false), router.push({ name: 'entities', params: { world: worldId }, query: { new: String(Date.now()) } }))">📇 设定</button>
               <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewWorld = true), (newMenu = false))">🌐 世界</button>
             </div>
           </div>

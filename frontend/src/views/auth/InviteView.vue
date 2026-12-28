@@ -20,6 +20,7 @@ const pw = ref('')
 const pw2 = ref('')
 
 async function accept() {
+  if (joinedWorld) return void router.replace({ name: 'world-home', params: { world: joinedWorld } })
   err.value = ''
   busy.value = true
   step.value = 'accept'
@@ -32,6 +33,8 @@ async function accept() {
   }
 }
 
+let joinedWorld: string | null = null // 注册接口在同一流程里已接受邀请（令牌已用掉），不能再 accept 一次
+
 async function register() {
   err.value = ''
   const u = username.value.trim()
@@ -41,7 +44,8 @@ async function register() {
   if (pw.value !== pw2.value) return (err.value = '两次密码不一样')
   busy.value = true
   try {
-    await api.post('/auth/register', { invite_token: token.value, username: u, password: pw.value }, { noAuthRedirect: true })
+    const r = await api.post<{ world_id: string | null }>('/auth/register', { invite_token: token.value, username: u, password: pw.value }, { noAuthRedirect: true })
+    joinedWorld = r?.world_id ?? null
     await session.load()
     pw.value = pw2.value = ''
     busy.value = false

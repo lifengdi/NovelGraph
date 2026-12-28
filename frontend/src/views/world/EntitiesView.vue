@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import EntityFormModal, { type EntityRow } from '@/components/entity/EntityFormModal.vue'
@@ -12,6 +13,7 @@ import { useSchemaStore } from '@/components/entity/schemaStore'
 const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const sch = useSchemaStore()
 const w = computed(() => route.params.world as string)
 
@@ -68,6 +70,7 @@ watch(() => route.query.new, (v) => v && openForm(curType.value))
 watch(curType, () => (tag.value = ''))
 
 function openForm(t?: string) {
+  if (!canWrite.value) return // ?new= 链接或 ⌘N 进来时，只读成员也不弹新建
   formType.value = t || sch.groups[0]?.types[0]?.type_name || ''
   showForm.value = true
 }
@@ -101,13 +104,13 @@ const typeLabel = computed(() => curType.value || '全部')
         <label class="small"><input v-model="onlyBook" type="checkbox" :disabled="!world.bookId" /> 只看本书出场</label>
         <span style="margin-left: auto" class="row">
           <button class="btn" @click="router.push({ name: 'codex', params: { world: w } })">📑 设定本</button>
-          <button v-if="world.canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
+          <button v-if="canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
         </span>
       </div>
       <div v-if="err" class="banner err">{{ err }}</div>
       <LoadingSkeleton v-if="loading" :rows="6" />
       <EmptyState v-else-if="!rows.length" :title="kw || tag || onlyBook ? '没有符合条件的设定' : `还没有${curType || ''}设定`" hint="可以新建，或从「导入导出」导入设定 Markdown。">
-        <button v-if="world.canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
+        <button v-if="canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
       </EmptyState>
       <div v-else class="grid" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
         <div v-for="e in rows" :key="e.id" class="card click" style="cursor: pointer; padding: 12px" tabindex="0" @click="open(e.id)" @keydown.enter="open(e.id)">

@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Graph } from '@antv/g6'
 import { api, ApiError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import { useUiStore } from '@/stores/ui'
 import EntityPicker from '@/components/EntityPicker.vue'
 import RelationFormModal from '@/components/entity/RelationFormModal.vue'
@@ -25,6 +26,7 @@ interface Info {
 const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const ui = useUiStore()
 const sch = useSchemaStore()
 const w = computed(() => route.params.world as string)
@@ -237,7 +239,7 @@ const rels = computed(() => sel.value?.relations ?? [])
       <span><b>关系</b>
         <select v-model="relType" class="input" style="width: 120px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></select>
       </span>
-      <button v-if="world.canWrite" class="btn sm pri" @click="showRel = true">＋ 新建关系</button>
+      <button v-if="canWrite" class="btn sm pri" @click="showRel = true">＋ 新建关系</button>
       <span class="muted small">点节点看详情；双击节点设为中心；可拖动、滚轮缩放</span>
     </div>
     <div class="row" style="margin-bottom: 10px; gap: 8px">

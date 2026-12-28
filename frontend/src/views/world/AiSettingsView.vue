@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI 设置：对照 demo app6.js drawAiSet()。世界级设置写 world.settings 的 sync、ai 键；设备与设备配置走 /me/devices。
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
@@ -54,6 +54,8 @@ async function load() {
     err.value = (e as Error).message
   } finally {
     loading.value = false
+    await nextTick() // 等加载赋值触发的 watch 跑完，再开始记“有改动”，否则一打开页面就算脏，离开会弹确认
+    dirty.value = false
     watchDirty = true
   }
 }

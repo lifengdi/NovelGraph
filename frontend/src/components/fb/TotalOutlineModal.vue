@@ -52,23 +52,25 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 640px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
-      <h2>编辑总纲 · {{ book?.name }}</h2>
-      <label class="field"><span>一句话核心</span><textarea v-model="form.core" class="input" rows="2" /></label>
-      <label class="field"><span>主题</span><input v-model="form.theme" class="input" /></label>
-      <label class="field"><span>主线</span><textarea v-model="form.main" class="input" rows="3" /></label>
-      <div class="field">
-        <span>副线（名称 + 说明）</span>
-        <div v-for="(l, i) in lines" :key="i" class="row" style="margin-bottom: 6px; flex-wrap: nowrap">
-          <input v-model="l.name" class="input" style="width: 150px" placeholder="名称" />
-          <input v-model="l.text" class="input" placeholder="说明" />
-          <button type="button" class="btn sm" aria-label="删除这条副线" @click="lines.splice(i, 1)">✕</button>
+    <div>
+      <form class="card" style="width: 640px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
+        <h2>编辑总纲 · {{ book?.name }}</h2>
+        <label class="field"><span>一句话核心</span><textarea v-model="form.core" class="input" rows="2" /></label>
+        <label class="field"><span>主题</span><input v-model="form.theme" class="input" /></label>
+        <label class="field"><span>主线</span><textarea v-model="form.main" class="input" rows="3" /></label>
+        <div class="field">
+          <span>副线（名称 + 说明）</span>
+          <div v-for="(l, i) in lines" :key="i" class="row" style="margin-bottom: 6px; flex-wrap: nowrap">
+            <input v-model="l.name" class="input" style="width: 150px" placeholder="名称" />
+            <input v-model="l.text" class="input" placeholder="说明" />
+            <button type="button" class="btn sm" aria-label="删除这条副线" @click="lines.splice(i, 1)">✕</button>
+          </div>
+          <button type="button" class="btn sm" @click="lines.push({ name: '', text: '' })">＋ 添加副线</button>
         </div>
-        <button type="button" class="btn sm" @click="lines.push({ name: '', text: '' })">＋ 添加副线</button>
-      </div>
-      <label class="field"><span>写作总规则（每行一条）</span><textarea v-model="form.rules" class="input" rows="4" /></label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+        <label class="field"><span>写作总规则（每行一条）</span><textarea v-model="form.rules" class="input" rows="4" /></label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
 </template>

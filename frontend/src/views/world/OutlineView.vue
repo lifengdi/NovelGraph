@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import OutlineEncNotice from '@/components/OutlineEncNotice.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -157,6 +158,7 @@ const pct = (v: VolNode) => {
       <span class="muted small">总纲 → 卷纲 → 分段 → 章纲，章节编辑页右侧会同步显示</span>
     </div>
 
+    <OutlineEncNotice />
     <EmptyState v-if="!world.bookId" title="还没有书" hint="先在顶栏新建一本书，再来写大纲" />
     <LoadingSkeleton v-else-if="loading" :rows="6" />
     <div v-else-if="error" class="banner err">加载失败：{{ error }} <button class="btn sm" @click="load">重试</button></div>

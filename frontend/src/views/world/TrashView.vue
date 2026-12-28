@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -13,6 +14,7 @@ interface TrashRow { kind: string; id: string; label: string | null; note: strin
 const KIND: Record<string, string> = { entity: '设定', relation: '关系', chapter: '章节', foreshadow: '伏笔', map_feature: '地图要素' }
 
 const world = useWorldStore()
+const { write: canWrite, owner: isOwner } = useCan()
 const msg = useMessage()
 const rows = ref<TrashRow[]>([])
 const loading = ref(true)
@@ -98,14 +100,14 @@ onMounted(load)
             <td><span :class="['pill', r.days_left <= 3 ? 'p-warn' : 'p-ok']">{{ r.days_left }} 天</span></td>
             <td>
               <div class="row">
-                <button v-if="world.canWrite" class="btn sm pri" :disabled="busy === key(r)" @click="restore(r)">恢复</button>
-                <button v-if="world.isOwner" class="btn sm" style="color: var(--err)" :disabled="busy === key(r)" @click="purgeTarget = r">彻底删除</button>
+                <button v-if="canWrite" class="btn sm pri" :disabled="busy === key(r)" @click="restore(r)">恢复</button>
+                <button v-if="isOwner" class="btn sm" style="color: var(--err)" :disabled="busy === key(r)" @click="purgeTarget = r">彻底删除</button>
               </div>
             </td>
           </tr>
         </tbody>
       </table>
-      <p v-if="!world.isOwner" class="small muted" style="margin-top: 8px">只有世界所有者可以彻底删除。</p>
+      <p v-if="!isOwner" class="small muted" style="margin-top: 8px">只有世界所有者可以彻底删除。</p>
     </div>
     <ConfirmDialog v-model:show="showPurge" title="彻底删除？" :content="`彻底删除「${purgeTarget?.label ?? ''}」？不能撤销；如果还有别的对象引用它，会被拒绝。`" ok-text="彻底删除" danger :loading="!!busy" @ok="purge" />
   </div>

@@ -3,6 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
+import OutlineEncNotice from '@/components/OutlineEncNotice.vue'
 import EntityPicker from '@/components/EntityPicker.vue'
 import { openSummary, b64d } from '@/crypto'
 import type { Dek } from '@/crypto'
@@ -259,9 +260,11 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
         <h3 style="margin-top: 10px">本章伏笔</h3>
         <div v-for="f in fsHere" :key="f.id" class="small">· {{ f.title }} <span class="pill" :class="fsRole(f)[0]">{{ fsRole(f)[1] }}</span></div>
         <span v-if="!fsHere.length" class="muted small">无</span>
+        <OutlineEncNotice />
         <div v-if="canWrite" class="row" style="margin-top: 10px"><button class="btn sm" @click="editCh">编辑章纲与设置</button></div>
       </template>
       <form v-else @submit.prevent="saveCh">
+        <OutlineEncNotice />
         <label class="field"><span>标题</span><input v-model="f1.title" class="input" /></label>
         <label class="field"><span>本章事件（章纲）</span><textarea v-model="f1.outline" class="input" rows="3" /></label>
         <label class="field"><span>章末钩子</span><input v-model="f1.hook" class="input" /></label>
@@ -347,7 +350,7 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
         <h3 style="margin-top: 8px">此时的关系</h3>
         <span v-for="r in detail.relations" :key="r.id" class="tag">{{ r.type }} · {{ r.other_name }}</span>
         <span v-if="!detail.relations.length" class="muted small">无</span>
-        <template v-if="detail.entity.secret"><h3 style="margin-top: 8px">隐藏设定 <span class="pill p-warn">剧透</span></h3><details class="small"><summary>点开查看</summary>{{ detail.entity.secret }}</details></template>
+        <template v-if="detail.entity.secret"><OutlineEncNotice /><h3 style="margin-top: 8px">隐藏设定 <span class="pill p-warn">剧透</span></h3><details class="small"><summary>点开查看</summary>{{ detail.entity.secret }}</details></template>
         <div class="row" style="margin-top: 10px"><button class="btn sm" @click="emit('open-entity', pick)">打开完整设定</button></div>
       </template>
       <div v-else class="muted small">加载中…</div>

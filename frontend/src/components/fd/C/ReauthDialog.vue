@@ -20,16 +20,18 @@ function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="!loading">
-    <form class="card" style="width: 420px" role="dialog" :aria-label="title" @submit.prevent="submit">
-      <h3>{{ title }}</h3>
-      <p v-if="content" class="small muted">{{ content }}</p>
-      <label class="field"><span>登录密码</span><input v-model="password" class="input" style="width: 100%" type="password" autocomplete="current-password" data-testid="reauth-password"></label>
-      <label v-if="session.totpEnabled" class="field"><span>或：验证器 6 位码 / 备用码</span><input v-model="code" class="input" style="width: 100%" inputmode="numeric" autocomplete="one-time-code" data-testid="reauth-code"></label>
-      <div class="err-text" role="alert">{{ props.error }}</div>
-      <div class="row" style="justify-content: flex-end">
-        <button type="button" class="btn" :disabled="loading" @click="show = false">取消</button>
-        <button type="submit" class="btn pri" :style="danger ? 'background:var(--err);border-color:var(--err)' : ''" :disabled="loading || !valid()">{{ loading ? '处理中…' : okText }}</button>
-      </div>
-    </form>
+    <div>
+      <form class="card" style="width: 420px" role="dialog" :aria-label="title" @submit.prevent="submit">
+        <h3>{{ title }}</h3>
+        <p v-if="content" class="small muted">{{ content }}</p>
+        <label class="field"><span>登录密码</span><input v-model="password" class="input" style="width: 100%" type="password" autocomplete="current-password" data-testid="reauth-password"></label>
+        <label v-if="session.totpEnabled" class="field"><span>或：验证器 6 位码 / 备用码</span><input v-model="code" class="input" style="width: 100%" inputmode="numeric" autocomplete="one-time-code" data-testid="reauth-code"></label>
+        <div class="err-text" role="alert">{{ props.error }}</div>
+        <div class="row" style="justify-content: flex-end">
+          <button type="button" class="btn" :disabled="loading" @click="show = false">取消</button>
+          <button type="submit" class="btn pri" :style="danger ? 'background:var(--err);border-color:var(--err)' : ''" :disabled="loading || !valid()">{{ loading ? '处理中…' : okText }}</button>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>

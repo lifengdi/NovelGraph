@@ -43,25 +43,27 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 560px" @submit.prevent="submit">
-      <h2>新建世界</h2>
-      <label class="field"><span>世界名 *</span><input v-model="form.name" class="input" autofocus /></label>
-      <label class="field"><span>简介</span><textarea v-model="form.description" class="input" style="min-height: 56px" /></label>
-      <label class="field">
-        <span>题材预设（决定默认启用哪些设定类型）</span>
-        <select v-model="form.genre" class="input"><option>修仙</option><option>武侠</option><option>玄幻</option><option>都市</option><option>科幻</option><option>空白</option></select>
-      </label>
-      <div class="grid g2" style="gap: 0 10px">
-        <label class="field"><span>世界历名称</span><input v-model="form.cal" class="input" /></label>
-        <label class="field"><span>元年是</span><input v-model="form.epoch" class="input" /></label>
-      </div>
-      <label class="field"><span>第一本书的书名 *</span><input v-model="form.book" class="input" /></label>
-      <label class="small"><input v-model="form.encrypt" type="checkbox" /> 正文客户端加密（推荐；关掉后云端可以检索正文）</label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row">
-        <button class="btn pri" type="submit" :disabled="busy">{{ busy ? '创建中…' : '创建' }}</button>
-        <button class="btn" type="button" :disabled="busy" @click="show = false">取消</button>
-      </div>
-    </form>
+    <div>
+      <form class="card" style="width: 560px" @submit.prevent="submit">
+        <h2>新建世界</h2>
+        <label class="field"><span>世界名 *</span><input v-model="form.name" class="input" autofocus /></label>
+        <label class="field"><span>简介</span><textarea v-model="form.description" class="input" style="min-height: 56px" /></label>
+        <label class="field">
+          <span>题材预设（决定默认启用哪些设定类型）</span>
+          <select v-model="form.genre" class="input"><option>修仙</option><option>武侠</option><option>玄幻</option><option>都市</option><option>科幻</option><option>空白</option></select>
+        </label>
+        <div class="grid g2" style="gap: 0 10px">
+          <label class="field"><span>世界历名称</span><input v-model="form.cal" class="input" /></label>
+          <label class="field"><span>元年是</span><input v-model="form.epoch" class="input" /></label>
+        </div>
+        <label class="field"><span>第一本书的书名 *</span><input v-model="form.book" class="input" /></label>
+        <label class="small"><input v-model="form.encrypt" type="checkbox" /> 正文客户端加密（推荐；关掉后云端可以检索正文）</label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row">
+          <button class="btn pri" type="submit" :disabled="busy">{{ busy ? '创建中…' : '创建' }}</button>
+          <button class="btn" type="button" :disabled="busy" @click="show = false">取消</button>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>

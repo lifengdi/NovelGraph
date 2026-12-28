@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import TaskQueue from '@/components/aiset/TaskQueue.vue'
 import { TASK_KINDS, TASK_NAME, TASK_NEEDS } from '@/components/aiset/tasks'
 
@@ -12,6 +13,7 @@ interface En { id: string; name: string; type: string }
 
 const props = defineProps<{ worldId: string }>()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const msg = useMessage()
 const kind = ref(TASK_KINDS[0])
 const chapters = ref<Ch[]>([])
@@ -113,10 +115,10 @@ async function submit() {
         </div>
       </div>
       <div class="row" style="margin-top: 10px">
-        <button class="btn pri" :disabled="busy || !ready || !world.canWrite" @click="submit">提交 {{ nTasks || '' }} 个任务</button>
-        <span v-if="!world.canWrite" class="small muted">只有编辑者和所有者能提交任务</span>
+        <button class="btn pri" :disabled="busy || !ready || !canWrite" @click="submit">提交 {{ nTasks || '' }} 个任务</button>
+        <span v-if="!canWrite" class="small muted">只有编辑者和所有者能提交任务</span>
       </div>
     </div>
-    <TaskQueue :world-id="worldId" :can-write="world.canWrite" :refresh-key="refreshKey" />
+    <TaskQueue :world-id="worldId" :can-write="canWrite" :refresh-key="refreshKey" />
   </div>
 </template>

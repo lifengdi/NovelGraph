@@ -35,7 +35,7 @@ const threshold = computed(() => Number(settings.value?.sync?.threshold ?? 0.8))
     <div class="row" style="margin-bottom: 8px">
       <h2 style="margin: 0">AI 助手</h2>
       <span class="muted small">本地 AI 只在你自己的设备上运行 · 问题、回答、摘要在浏览器加密后才离开本机</span>
-      <router-link class="small" style="margin-left: auto" :to="{ name: 'ai-settings', params: { world: wid } }">⚙ 设置</router-link>
+      <router-link class="small" style="margin-left: auto" :to="{ name: 'ai-settings', params: { world: route.params.world as string } }">⚙ 设置</router-link>
     </div>
     <div class="tabs">
       <button v-for="[k, n] in TABS" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ n }}<span v-if="k === 'sug' && pending" class="badge" style="margin-left: 6px">{{ pending }}</span></button>

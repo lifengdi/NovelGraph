@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import { errText } from './util'
 
 
@@ -18,6 +19,7 @@ const LOCAL = [
 
 const emit = defineEmits<{ submitted: [] }>()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const msg = useMessage()
 const book = ref('')
 const busy = ref('')
@@ -61,9 +63,9 @@ async function local(fmt: string) {
       <thead><tr><th>格式</th><th>在哪生成</th><th></th></tr></thead>
       <tbody>
         <tr v-for="c in CLOUD" :key="c.fmt"><td>{{ c.name }}</td><td>云端</td>
-          <td><button class="btn sm" :disabled="!!busy || !world.canWrite" @click="cloud(c.fmt)">{{ busy === 'c' + c.fmt ? '提交中…' : '导出' }}</button></td></tr>
+          <td><button class="btn sm" :disabled="!!busy || !canWrite" @click="cloud(c.fmt)">{{ busy === 'c' + c.fmt ? '提交中…' : '导出' }}</button></td></tr>
         <tr v-for="c in LOCAL" :key="'l' + c.fmt"><td>{{ c.name }}</td><td>本地 Worker</td>
-          <td><button class="btn sm" :disabled="!!busy || !world.canWrite" @click="local(c.fmt)">{{ busy === 'l' + c.fmt ? '提交中…' : '导出' }}</button></td></tr>
+          <td><button class="btn sm" :disabled="!!busy || !canWrite" @click="local(c.fmt)">{{ busy === 'l' + c.fmt ? '提交中…' : '导出' }}</button></td></tr>
       </tbody>
     </table>
     <p class="small muted" style="margin-top: 8px">含正文的格式由<b>本地 Worker</b> 领取任务、在本机解密后生成，文件写到 Worker 所在电脑的导出目录（见 Worker 配置的 export_dir），不经过云端，也不在这里下载。需要你的本地 Worker 在线。</p>

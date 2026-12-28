@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ApiError, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useCan } from '@/composables/useCan'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -33,6 +34,7 @@ interface Hist { id: number; op: string; before: Record<string, unknown> | null;
 const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
+const { write: canWrite } = useCan()
 const sch = useSchemaStore()
 const msg = useMessage()
 const w = computed(() => route.params.world as string)
@@ -187,7 +189,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
       <span class="tag" :style="{ background: sch.color(e.type), color: '#fff', margin: 0 }">{{ e.type }}</span>
       <span v-for="t in e.tags" :key="t" class="tag" style="margin: 0">{{ t }}</span>
       <span class="muted small" style="margin-left: auto">版本 {{ e.version }} · {{ when(e.updated_at) }} 修改</span>
-      <template v-if="world.canWrite">
+      <template v-if="canWrite">
         <button class="btn sm" @click="showEdit = true">编辑</button>
         <button class="btn sm" @click="showEv = true">＋ 经历</button>
         <button class="btn sm" @click="showSt = true">＋ 状态变化</button>
@@ -278,7 +280,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
           <td>{{ r.other_name }} <span class="muted small">{{ r.other_type }}</span></td>
           <td>{{ r.book_id ? chapText(r.chapters) : r.years ? `世界历 ${r.years[0] ?? ''}–${r.years[1] ?? '至今'}` : '全时间' }}</td>
           <td><span v-if="inRange(r.chapters, ch)" class="pill p-ok">有效</span><span v-else class="muted small">—</span></td>
-          <td @click.stop><button v-if="world.canWrite" class="btn sm" title="删除这条关系" @click="delRelation(r)">×</button></td>
+          <td @click.stop><button v-if="canWrite" class="btn sm" title="删除这条关系" @click="delRelation(r)">×</button></td>
         </tr>
       </table>
       <button class="btn sm" style="margin-top: 8px" @click="router.push({ name: 'graph', params: { world: w }, query: { center: e.id } })">在关系图中以它为中心</button>
@@ -298,7 +300,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
             <td>{{ f.field }}</td>
             <td style="word-break: break-all; color: var(--err)">{{ show(f.before) }}</td>
             <td style="word-break: break-all; color: var(--ok)">{{ show(f.after) }}</td>
-            <td><button v-if="world.canWrite" class="btn sm" @click="revert(h, f.field)">回滚此字段</button></td>
+            <td><button v-if="canWrite" class="btn sm" @click="revert(h, f.field)">回滚此字段</button></td>
           </tr>
         </table>
       </div>

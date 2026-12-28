@@ -12,6 +12,7 @@ import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
 import { useUiStore } from '@/stores/ui'
+import { userPrefs } from '@/composables/useUserPrefs'
 import { b64d, b64e, openText, paragraphHashes, sealText, splitParagraphs, type Dek } from '@/crypto'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ChapterSidePanel from '@/components/editor/ChapterSidePanel.vue'
@@ -408,14 +409,15 @@ function compareDraft() {
   mergeShow.value = true
 }
 
-// ---- 生命周期：3 分钟云端自动保存、切章/离开时保存、联网后上传、⌘S ----
+// ---- 生命周期：云端自动保存（默认 3 分钟，读个人偏好 autosave_seconds）、切章/离开时保存、联网后上传、⌘S ----
 let autoTimer: number | undefined
 function startTimers() {
   window.clearInterval(autoTimer)
   autoTimer = window.setInterval(() => {
     if (dirty.value && !saving.value && !mergeShow.value && navigator.onLine) void save('auto')
-  }, 3 * 60_000)
+  }, (userPrefs.value?.autosave_seconds ?? 180) * 1000)
 }
+watch(() => userPrefs.value?.autosave_seconds, startTimers) // 偏好晚到或在别处改了，重新计时
 async function flush() {
   window.clearTimeout(t2)
   window.clearTimeout(tMax)
@@ -519,7 +521,7 @@ void words
         </div>
 
         <EditorContent :editor="editor" />
-        <div class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，每 3 分钟自动保存到云端。</div>
+        <div class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，按个人偏好的间隔自动保存到云端。</div>
       </div>
 
       <div class="card" style="max-height: calc(100vh - 130px); overflow: auto">
@@ -534,10 +536,10 @@ void words
 
 <style>
 .ProseMirror { outline: none; }
-.editor { min-height: 420px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 15px; line-height: 1.9; }
+.editor { min-height: 420px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--ng-editor-font-size, 15px); line-height: 1.9; max-width: var(--ng-line-width, 100%); margin-left: auto; margin-right: auto; box-sizing: border-box; }
 .editor p { margin: 0 0 1em; }
 .editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .editor .mention { background: var(--brand2); color: var(--brand); border-radius: 4px; padding: 0 3px; cursor: pointer; }
-.editor-view p { margin: 0 0 1em; line-height: 1.9; }
+.editor-view p { margin: 0 0 1em; line-height: 1.9; font-size: var(--ng-editor-font-size, 15px); }
 .editor[contenteditable='false'] { background: var(--panel2); }
 </style>

@@ -109,37 +109,39 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 680px; max-height: 86vh; overflow: auto" @submit.prevent="submit">
-      <h2>{{ isEdit ? `编辑 · ${entity?.name}` : `新建${form.type}` }}</h2>
-      <label v-if="!isEdit" class="field">
-        <span>类型</span>
-        <select v-model="form.type" class="input">
-          <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option></optgroup>
-        </select>
-      </label>
-      <div v-else class="small muted" style="margin-bottom: 10px">类型：{{ form.type }}（创建后不能改）</div>
-      <div class="grid g2" style="gap: 10px">
-        <label class="field"><span>名称 *</span><input v-model="form.name" class="input" autofocus /></label>
-        <label class="field"><span>别名（用顿号分隔）</span><input v-model="form.aliases" class="input" /></label>
-      </div>
-      <label class="field"><span>一句话简介</span><input v-model="form.summary" class="input" /></label>
-      <label class="field"><span>标签（用顿号分隔）</span><input v-model="form.tags" class="input" /></label>
-      <h3 style="margin-top: 6px">字段 <span class="muted small">（来自「{{ form.type }}」的设定类型）</span></h3>
-      <FormFieldGenerator v-if="fields.length" v-model="attrs" :fields="fields" :world-id="worldId" :errors="fErr" />
-      <div v-else class="muted small">这个类型没有专有字段。</div>
-      <div v-if="extras.length" class="small muted" style="margin-bottom: 8px">另有 {{ extras.length }} 个未在类型里定义的字段（{{ extras.map((x) => x[0]).join('、') }}），保存时原样保留。</div>
-      <h3 style="margin-top: 6px">档案</h3>
-      <label class="field"><span>背景</span><textarea v-model="form.background" class="input" style="min-height: 64px" /></label>
-      <template v-if="form.type === '人物'">
-        <label class="field"><span>性格（每行一条）</span><textarea v-model="form.personality" class="input" style="min-height: 56px" /></label>
-        <label class="field"><span>动机</span><input v-model="form.motive" class="input" /></label>
-      </template>
-      <label class="field"><span>隐藏设定（剧透，读者暂时不知道）</span><input v-model="form.secret" class="input" /></label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row">
-        <button class="btn pri" type="submit" :disabled="busy">保存</button>
-        <button class="btn" type="button" @click="show = false">取消</button>
-      </div>
-    </form>
+    <div>
+      <form class="card" style="width: 680px; max-height: 86vh; overflow: auto" @submit.prevent="submit">
+        <h2>{{ isEdit ? `编辑 · ${entity?.name}` : `新建${form.type}` }}</h2>
+        <label v-if="!isEdit" class="field">
+          <span>类型</span>
+          <select v-model="form.type" class="input">
+            <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option></optgroup>
+          </select>
+        </label>
+        <div v-else class="small muted" style="margin-bottom: 10px">类型：{{ form.type }}（创建后不能改）</div>
+        <div class="grid g2" style="gap: 10px">
+          <label class="field"><span>名称 *</span><input v-model="form.name" class="input" autofocus /></label>
+          <label class="field"><span>别名（用顿号分隔）</span><input v-model="form.aliases" class="input" /></label>
+        </div>
+        <label class="field"><span>一句话简介</span><input v-model="form.summary" class="input" /></label>
+        <label class="field"><span>标签（用顿号分隔）</span><input v-model="form.tags" class="input" /></label>
+        <h3 style="margin-top: 6px">字段 <span class="muted small">（来自「{{ form.type }}」的设定类型）</span></h3>
+        <FormFieldGenerator v-if="fields.length" v-model="attrs" :fields="fields" :world-id="worldId" :errors="fErr" />
+        <div v-else class="muted small">这个类型没有专有字段。</div>
+        <div v-if="extras.length" class="small muted" style="margin-bottom: 8px">另有 {{ extras.length }} 个未在类型里定义的字段（{{ extras.map((x) => x[0]).join('、') }}），保存时原样保留。</div>
+        <h3 style="margin-top: 6px">档案</h3>
+        <label class="field"><span>背景</span><textarea v-model="form.background" class="input" style="min-height: 64px" /></label>
+        <template v-if="form.type === '人物'">
+          <label class="field"><span>性格（每行一条）</span><textarea v-model="form.personality" class="input" style="min-height: 56px" /></label>
+          <label class="field"><span>动机</span><input v-model="form.motive" class="input" /></label>
+        </template>
+        <label class="field"><span>隐藏设定（剧透，读者暂时不知道）</span><input v-model="form.secret" class="input" /></label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row">
+          <button class="btn pri" type="submit" :disabled="busy">保存</button>
+          <button class="btn" type="button" @click="show = false">取消</button>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>

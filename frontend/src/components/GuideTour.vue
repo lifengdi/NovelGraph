@@ -31,7 +31,8 @@ function finish() {
 
 <template>
   <NModal :show="step !== null" :mask-closable="false" @esc="finish">
-    <div v-if="step" class="card" style="width: 420px" role="dialog" aria-label="新手引导">
+    <div class="card" style="width: 420px" role="dialog" aria-label="新手引导">
+      <template v-if="step">
       <div class="small muted">新手引导 {{ (ui.guideStep ?? 0) + 1 }} / {{ STEPS.length }}</div>
       <h2>{{ step.title }}</h2>
       <p>{{ step.body }}</p>
@@ -39,6 +40,7 @@ function finish() {
         <button class="btn pri" @click="go((ui.guideStep ?? 0) + 1)">{{ (ui.guideStep ?? 0) + 1 < STEPS.length ? '下一步' : '完成' }}</button>
         <button class="btn" @click="finish">跳过</button>
       </div>
+      </template>
     </div>
   </NModal>
 </template>

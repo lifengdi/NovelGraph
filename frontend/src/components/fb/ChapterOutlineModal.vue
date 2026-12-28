@@ -72,25 +72,27 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 580px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
-      <h2>编辑第 {{ cur?.no ?? '…' }} 章章纲</h2>
-      <div v-if="loading" class="muted">加载中…</div>
-      <template v-if="cur">
-        <label class="field"><span>章名</span><input v-model="form.title" class="input" /></label>
-        <label class="field"><span>本章事件 *</span><textarea v-model="form.outline" class="input" rows="3" /></label>
-        <label class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
-        <label class="field"><span>写作要求（每行一条）</span><textarea v-model="form.req" class="input" rows="3" /></label>
-        <div class="grid g2" style="gap: 0 10px">
-          <div class="field">
-            <span>视角人物</span>
-            <div v-if="pov && povName" class="row" style="gap: 6px"><span class="tag" style="margin: 0">{{ povName }}</span><button type="button" class="btn sm" @click="pov = null">更换</button></div>
-            <EntityPicker v-else v-model="pov" :world-id="worldId" type="人物" />
+    <div>
+      <form class="card" style="width: 580px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
+        <h2>编辑第 {{ cur?.no ?? '…' }} 章章纲</h2>
+        <div v-if="loading" class="muted">加载中…</div>
+        <template v-if="cur">
+          <label class="field"><span>章名</span><input v-model="form.title" class="input" /></label>
+          <label class="field"><span>本章事件 *</span><textarea v-model="form.outline" class="input" rows="3" /></label>
+          <label class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
+          <label class="field"><span>写作要求（每行一条）</span><textarea v-model="form.req" class="input" rows="3" /></label>
+          <div class="grid g2" style="gap: 0 10px">
+            <div class="field">
+              <span>视角人物</span>
+              <div v-if="pov && povName" class="row" style="gap: 6px"><span class="tag" style="margin: 0">{{ povName }}</span><button type="button" class="btn sm" @click="pov = null">更换</button></div>
+              <EntityPicker v-else v-model="pov" :world-id="worldId" type="人物" />
+            </div>
+            <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" /></label>
           </div>
-          <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" /></label>
-        </div>
-      </template>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy || !cur">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+        </template>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy || !cur">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
 </template>

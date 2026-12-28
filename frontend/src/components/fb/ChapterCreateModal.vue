@@ -52,24 +52,26 @@ async function submit(insert = form.insert) {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 560px" @submit.prevent="submit()">
-      <h2>{{ outlineMode ? '新建章纲' : '新建章节' }}</h2>
-      <label class="field"><span>所属书</span><select v-model="form.book" class="input"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
-      <div class="grid g2" style="gap: 0 10px">
-        <label class="field"><span>章节号{{ outlineMode ? ' *' : '（留空 = 追加到末尾）' }}</span><input v-model="form.no" class="input" type="number" min="1" /></label>
-        <label class="field"><span>章名{{ outlineMode ? '' : ' *' }}</span><input v-model="form.title" class="input" maxlength="200" /></label>
-        <label class="field"><span>世界历（这一章发生在哪一年，跨书比较用）</span><input v-model="form.year" class="input" type="number" /></label>
-        <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" placeholder="例如 3000" /></label>
-      </div>
-      <label class="field"><span>{{ outlineMode ? '本章事件 *' : '本章大纲' }}</span><textarea v-model="form.outline" class="input" rows="3" /></label>
-      <label v-if="outlineMode" class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
-      <label class="small" style="display: block; margin-bottom: 8px">
-        <input v-model="form.insert" type="checkbox" :disabled="form.no === ''" />
-        插入到第 {{ form.no === '' ? 'N' : form.no }} 章之前（该章及之后的章节章号顺延 +1；该章号还没有章节时无影响）
-      </label>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+    <div>
+      <form class="card" style="width: 560px" @submit.prevent="submit()">
+        <h2>{{ outlineMode ? '新建章纲' : '新建章节' }}</h2>
+        <label class="field"><span>所属书</span><select v-model="form.book" class="input"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
+        <div class="grid g2" style="gap: 0 10px">
+          <label class="field"><span>章节号{{ outlineMode ? ' *' : '（留空 = 追加到末尾）' }}</span><input v-model="form.no" class="input" type="number" min="1" /></label>
+          <label class="field"><span>章名{{ outlineMode ? '' : ' *' }}</span><input v-model="form.title" class="input" maxlength="200" /></label>
+          <label class="field"><span>世界历（这一章发生在哪一年，跨书比较用）</span><input v-model="form.year" class="input" type="number" /></label>
+          <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" placeholder="例如 3000" /></label>
+        </div>
+        <label class="field"><span>{{ outlineMode ? '本章事件 *' : '本章大纲' }}</span><textarea v-model="form.outline" class="input" rows="3" /></label>
+        <label v-if="outlineMode" class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
+        <label class="small" style="display: block; margin-bottom: 8px">
+          <input v-model="form.insert" type="checkbox" :disabled="form.no === ''" />
+          插入到第 {{ form.no === '' ? 'N' : form.no }} 章之前（该章及之后的章节章号顺延 +1；该章号还没有章节时无影响）
+        </label>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
   <ConfirmDialog v-model:show="askInsert" title="这个章号已经有章节了" :content="`第 ${form.no} 章已存在。要改为插入到它之前吗？原来的第 ${form.no} 章及之后的章节章号会顺延 +1。`" ok-text="改为插入" :loading="busy" @ok="askInsert = false; submit(true)" />
 </template>

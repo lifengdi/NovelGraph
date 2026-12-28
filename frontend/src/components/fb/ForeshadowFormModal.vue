@@ -65,29 +65,31 @@ async function submit() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="false">
-    <form class="card" style="width: 620px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
-      <h2>{{ fs ? '编辑伏笔' : '新建伏笔' }}</h2>
-      <label class="field"><span>伏笔名 *</span><input v-model="form.title" class="input" maxlength="200" /></label>
-      <div class="grid g2" style="gap: 0 10px">
-        <label class="field"><span>埋设章 *</span><input v-model="form.plant" class="input" type="number" min="1" /></label>
-        <label class="field"><span>计划回收章 *</span><input v-model="form.due" class="input" type="number" min="1" /></label>
-        <label class="field"><span>类别</span>
-          <input v-model="form.category" class="input" list="fs-cats" placeholder="可选，也可自己填" />
-          <datalist id="fs-cats"><option v-for="c in CATEGORIES" :key="c" :value="c" /></datalist>
-        </label>
-        <label class="field"><span>重要度</span><select v-model="form.importance" class="input"><option>一般</option><option>重要</option><option>核心</option></select></label>
-      </div>
-      <label class="field"><span>内容</span><textarea v-model="form.description" class="input" rows="3" /></label>
-      <label class="field"><span>怎么埋</span><input v-model="form.plant_note" class="input" /></label>
-      <label class="field"><span>怎么回收</span><input v-model="form.payoff_note" class="input" /></label>
-      <label class="field"><span>写作提示</span><input v-model="form.tip" class="input" /></label>
-      <div class="field">
-        <span>相关设定</span>
-        <div class="row" style="gap: 4px; margin-bottom: 4px"><span v-for="e in ents" :key="e.id" class="tag" style="margin: 0">{{ e.name }} <a href="#" aria-label="移除" @click.prevent="ents = ents.filter((x) => x.id !== e.id)">✕</a></span></div>
-        <EntityPicker v-model="pick" :world-id="worldId" @pick="onPick" />
-      </div>
-      <div class="err-text">{{ err }}</div>
-      <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-    </form>
+    <div>
+      <form class="card" style="width: 620px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
+        <h2>{{ fs ? '编辑伏笔' : '新建伏笔' }}</h2>
+        <label class="field"><span>伏笔名 *</span><input v-model="form.title" class="input" maxlength="200" /></label>
+        <div class="grid g2" style="gap: 0 10px">
+          <label class="field"><span>埋设章 *</span><input v-model="form.plant" class="input" type="number" min="1" /></label>
+          <label class="field"><span>计划回收章 *</span><input v-model="form.due" class="input" type="number" min="1" /></label>
+          <label class="field"><span>类别</span>
+            <input v-model="form.category" class="input" list="fs-cats" placeholder="可选，也可自己填" />
+            <datalist id="fs-cats"><option v-for="c in CATEGORIES" :key="c" :value="c" /></datalist>
+          </label>
+          <label class="field"><span>重要度</span><select v-model="form.importance" class="input"><option>一般</option><option>重要</option><option>核心</option></select></label>
+        </div>
+        <label class="field"><span>内容</span><textarea v-model="form.description" class="input" rows="3" /></label>
+        <label class="field"><span>怎么埋</span><input v-model="form.plant_note" class="input" /></label>
+        <label class="field"><span>怎么回收</span><input v-model="form.payoff_note" class="input" /></label>
+        <label class="field"><span>写作提示</span><input v-model="form.tip" class="input" /></label>
+        <div class="field">
+          <span>相关设定</span>
+          <div class="row" style="gap: 4px; margin-bottom: 4px"><span v-for="e in ents" :key="e.id" class="tag" style="margin: 0">{{ e.name }} <a href="#" aria-label="移除" @click.prevent="ents = ents.filter((x) => x.id !== e.id)">✕</a></span></div>
+          <EntityPicker v-model="pick" :world-id="worldId" @pick="onPick" />
+        </div>
+        <div class="err-text">{{ err }}</div>
+        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
+      </form>
+    </div>
   </NModal>
 </template>

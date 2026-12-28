@@ -68,7 +68,8 @@ async function grant() {
 
 <template>
   <NModal v-model:show="show" :mask-closable="!busy">
-    <div v-if="member" class="card" style="width: 560px" role="dialog" :aria-label="`核对 ${member.username} 的安全码`">
+    <div class="card" style="width: 560px" role="dialog" :aria-label="`核对 ${member?.username ?? ''} 的安全码`">
+      <template v-if="member">
       <h3>核对 {{ member.username }} 的安全码</h3>
       <div v-if="keyChanged" class="banner err" role="alert">
         ⚠ {{ member.username }} 换了密钥对（密钥号 {{ member.granted_key_no }} → {{ member.key_no }}）。之前的授权已经失效，必须重新带外核对安全码，不能沿用旧的核对结果。
@@ -91,6 +92,7 @@ async function grant() {
         <button class="btn pri" :disabled="!sure || busy || mismatch" data-test="grant" @click="grant">{{ busy ? '授权中…' : '授权正文' }}</button>
       </div>
       <p class="small muted" style="margin-top: 8px">授权 = 用对方公钥包裹世界密钥（ECDH + AES-KW）并用你的签名私钥签名，上传的只是密文包裹。</p>
+      </template>
     </div>
   </NModal>
 </template>
