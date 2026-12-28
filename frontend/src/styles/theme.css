@@ -1,0 +1,17 @@
+/* 颜色变量：移植自 demo/style.css。浅色为默认；html.dark 为深色；ui store 负责按"跟随系统"切换这个类。 */
+:root {
+  --bg: #f5f6f8; --panel: #fff; --panel2: #f9fafb; --line: #e5e7eb; --text: #1f2937; --muted: #6b7280;
+  --brand: #2f6f5e; --brand2: #e7f2ee; --warn: #b45309; --warnbg: #fef3c7; --err: #b91c1c; --errbg: #fee2e2;
+  --ok: #047857; --okbg: #d1fae5; --info: #1d4ed8; --infobg: #dbeafe;
+  --side-bg: #14302a; --side-fg: #cfe3dc; --side-muted: #8fb3a7; --side-hover: #1d4239;
+  --input-bg: #fff; --shadow: 0 4px 16px rgba(0, 0, 0, .06); --modal-mask: rgba(15, 23, 42, .45);
+  --c-人物: #2f6f5e; --c-地点: #1d4ed8; --c-势力: #7c3aed; --c-功法: #b45309; --c-法宝: #be123c; --c-事件: #475569;
+  color-scheme: light;
+}
+html.dark {
+  --bg: #0f1720; --panel: #16202b; --panel2: #1c2835; --line: #2b3a4a; --text: #e5e7eb; --muted: #9aa5b1;
+  --brand2: #173a31; --warnbg: #3a2a0c; --errbg: #3b1717; --okbg: #0f3326; --infobg: #172a4a;
+  --ok: #6ee7b7; --err: #fca5a5; --warn: #fcd34d; --info: #93c5fd; --brand: #3f9a80;
+  --side-bg: #0c1f1a; --input-bg: #1c2835; --shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}

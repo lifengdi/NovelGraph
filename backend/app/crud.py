@@ -160,3 +160,15 @@ def if_match(value: str | None) -> int | None:
         return int(v)
     except ValueError:
         return None
+
+
+# ---- 以下为领域数据模块追加的小工具 ----
+def pg_array(v: Iterable[Any] | None) -> str | None:
+    """Python 列表 → PostgreSQL 数组字面量（配合 CAST(:x AS text[]) 使用；db.rows 会把 list 转成 JSON，所以先转成字符串）。"""
+    if v is None:
+        return None
+    return "{" + ",".join('"' + str(x).replace("\\", "\\\\").replace('"', '\\"') + '"' for x in v) + "}"
+
+
+def like_escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
