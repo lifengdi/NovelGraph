@@ -56,6 +56,7 @@ DEK = 32 字节随机（世界创建者浏览器生成，key_version = 1）。
 | 问答回答第 i 块（i 从 1 开始）| `task|<task_id>|<i>|<key_version>` |
 | `search_body` 结果 | `task|<task_id>|1|<key_version>`（明文是 JSON 列表 `[{chapter_id, offset, score}]`）|
 | `ai_suggestion.target.cipher` | `suggestion|<task_id>|<attempt>|<seq>|<key_version>` |
+| `summary` 建议的 `target.cipher` | **例外**：用 `chapter.summary|<chapter_id>|<key_version>`，服务端采纳时把 `nonce ‖ cipher` 直接写进 `chapter.summary_cipher` |
 | 本地索引分片 | `index|<world_id>|<shard_no>`（用 K_index）|
 
 `task_id` 是 bigserial：浏览器先调 `POST /worlds/{w}/ai/tasks/reserve` 拿到 id，再加密、提交。

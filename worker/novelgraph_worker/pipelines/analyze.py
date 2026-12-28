@@ -51,7 +51,7 @@ async def summarize(ctx: TaskCtx) -> None:
     else:
         summary = parts[0]
     cid = ch.get("id", ctx.payload["chapter_id"])
-    await ctx.submit([ctx.encrypted_suggestion("summary", {"chapter_id": cid}, summary, evidence={"chapter_id": cid}, confidence=0.8)])
+    await ctx.submit([ctx.summary_suggestion(cid, summary, evidence={"chapter_id": cid}, confidence=0.8)])
 
 
 # ---------------- 取实体资料 ----------------

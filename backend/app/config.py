@@ -36,6 +36,11 @@ class Settings(BaseSettings):
 
     gateway_url: str = "http://127.0.0.1:8001"   # App 调网关（问答转发）
 
+    # 运维（ops.cron / ops.backup / /metrics）
+    backup_database_url: str = "postgresql://novel_backup:dev_backup@127.0.0.1:55432/novelgraph"
+    backup_age_recipient: str = ""               # age 公钥；填了就加密备份
+    metrics_token: str = ""                      # 非空时 /metrics 接受 Authorization: Bearer <token>
+
     @property
     def master_keys(self) -> list[tuple[int, bytes]]:
         out = []

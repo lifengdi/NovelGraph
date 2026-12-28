@@ -354,7 +354,7 @@ async def request_purge(w: uuid.UUID, request: Request, c: AsyncConnection = Dep
     jid = uuid.uuid4()
     await db.execute(c, "INSERT INTO job (id, world_id, kind, created_by) VALUES (:id, :w, 'purge_world', :u)", id=jid, w=w, u=p.user_id)
     await db.execute(c, "UPDATE world SET archived_at = coalesce(archived_at, now()) WHERE id = :w", w=w)
-    await audit(c, "world.purge_request", str(w), request)
+    await audit(c, "world.delete_request", str(w), request)
     return {"job_id": str(jid), "runs_after": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()}
 
 
@@ -365,5 +365,5 @@ async def cancel_purge(w: uuid.UUID, jid: uuid.UUID, request: Request, c: AsyncC
                          id=jid, w=w)
     if not n:
         raise not_found("清除请求")
-    await audit(c, "world.purge_cancel", str(w), request)
+    await audit(c, "world.delete_cancel", str(w), request)
     return {"ok": True}

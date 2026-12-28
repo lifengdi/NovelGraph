@@ -461,7 +461,7 @@ async def create_device(body: DeviceIn, request: Request, p: Principal = Depends
     did = uuid.uuid4()
     async with db.tx("auth", p.user_id) as c:
         await db.execute(c, """INSERT INTO device_token (id, user_id, name, token_hash, scopes, config)
-                               VALUES (:id, :u, :n, :th, :sc, CAST(:cf AS jsonb))""",
+                               VALUES (:id, :u, :n, :th, ARRAY(SELECT jsonb_array_elements_text(CAST(:sc AS jsonb))), CAST(:cf AS jsonb))""",
                          id=did, u=p.user_id, n=body.name, th=sha256_hex(tok), sc=body.scopes, cf=body.config)
         await _audit(c, "device.create", body.name, request)
     return {"id": str(did), "token": tok}       # 明文只显示一次
@@ -510,3 +510,30 @@ async def delete_account(body: ReauthIn, request: Request, p: Principal = Depend
                          id=jid, pa={"user_id": str(p.user_id)}, u=p.user_id)
         await _audit(c, "account.delete_request", p.username, request)
     return {"job_id": str(jid)}
+
+
+# ---------------- 凭邀请注册（16.3）----------------
+class RegisterIn(BaseModel):
+    invite_token: str
+    username: str = Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9_.\-\u4e00-\u9fff]+$")
+    password: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/auth/register")
+async def register(body: RegisterIn, request: Request, response: Response):
+    """只有带有效邀请才能注册（系统设置 allow_register 打开时可以不带邀请）。注册后用 /invite/{token}/accept 加入世界。"""
+    from ..deps import rate_limit
+    rate_limit(f"reg:{client_ip(request)}", 10, 3600)
+    async with db.tx("auth") as c:
+        open_reg = bool(await db.scalar(c, "SELECT value = 'true'::jsonb FROM system_setting WHERE key = 'allow_register'"))
+        if not open_reg and not await db.scalar(c, "SELECT invitation_valid(:th)", th=sha256_hex(body.invite_token)):
+            raise ApiError(410, "invite_invalid", "邀请无效、已使用、已撤销或已过期")
+        if await db.scalar(c, "SELECT 1 FROM app_user WHERE lower(username) = lower(:u)", u=body.username):
+            raise ApiError(409, "duplicate", "用户名已存在")
+        uid = uuid.uuid4()
+        await db.execute(c, "INSERT INTO app_user (id, username, password_hash) VALUES (:id, :u, :h)",
+                         id=uid, u=body.username, h=hash_password(body.password))
+    csrf = await _new_session(uid, "full", request, response)
+    async with db.tx("auth", uid) as c:
+        await _audit(c, "account.register", body.username, request)
+    return {"user": {"id": str(uid), "username": body.username, "is_admin": False}, "csrf": csrf}

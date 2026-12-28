@@ -88,6 +88,15 @@ class TaskCtx:
              "evidence": kw.get("evidence") or {}, "confidence": round(max(0.0, min(1.0, float(kw.get("confidence", 0.7)))), 3)}
         return s
 
+    def summary_suggestion(self, chapter_id: str, text: str, **kw) -> dict:
+        """章节摘要：用 chapter.summary 的 AAD 加密，服务端采纳时可以直接写进 chapter.summary_cipher（crypto.md 第 5 节）。"""
+        seq = self.next_seq()
+        kv = self.key_version()
+        enc = crypto.encrypt_text(self.dek(kv), text, crypto.aad_chapter_summary(chapter_id, kv))
+        return {"seq": seq, "kind": "summary", "target": {"chapter_id": chapter_id, **enc, "key_version": kv},
+                "base_versions": kw.get("base_versions") or {}, "evidence": kw.get("evidence") or {},
+                "confidence": round(max(0.0, min(1.0, float(kw.get("confidence", 0.7)))), 3)}
+
     async def submit(self, items: list[dict]) -> None:
         for i in range(0, len(items), 100):
             await self.api.suggestions(self.id, self.attempt, items[i:i + 100])

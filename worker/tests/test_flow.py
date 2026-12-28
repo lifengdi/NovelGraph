@@ -176,7 +176,7 @@ async def test_summarize_encrypts_suggestion(env):
     s = env.app.suggestions[0]
     t = s["target"]
     assert s["kind"] == "summary" and t["chapter_id"] == "c1" and t["key_version"] == 1 and "沈砚" not in json.dumps(s, ensure_ascii=False)
-    pt = C.decrypt_text(env.world.dek, t["cipher"], t["nonce"], C.aad_suggestion(s["task_id"], s["attempt"], s["seq"], 1))
+    pt = C.decrypt_text(env.world.dek, t["cipher"], t["nonce"], C.aad_chapter_summary(t["chapter_id"], 1))
     assert pt == "沈砚拜葛长老为师。"
 
 

@@ -50,7 +50,7 @@ async def bump_dict_rev(c: AsyncConnection, w: uuid.UUID) -> None:
     """名字或别名变化：同一事务里 world.dict_rev + 1（5.5）。world 的 UPDATE 策略只允许 owner，
     editor 执行时被 RLS 过滤成 0 行（不报错）；textindex 的缓存指纹带实体数和最近修改时间，editor 的改动同样会让词典重建。
     shortcut: 要让 editor 也 +1，需要一个 SECURITY DEFINER 的 bump_dict_rev(uuid) 迁移（见交付报告）。"""
-    await db.execute(c, "UPDATE world SET dict_rev = dict_rev + 1 WHERE id = :w", w=w)
+    await db.execute(c, "SELECT bump_dict_rev(:w)", w=w)      # 009：editor 也能 +1
 
 
 class EntityIn(BaseModel):

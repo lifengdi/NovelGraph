@@ -228,11 +228,9 @@ async def update_step(w: uuid.UUID, fid: uuid.UUID, sid: uuid.UUID, body: StepIn
 
 @router.delete("/worlds/{w}/foreshadows/{fid}/steps/{sid}")
 async def delete_step(w: uuid.UUID, fid: uuid.UUID, sid: uuid.UUID, c: AsyncConnection = Depends(conn)):
-    """伏笔节点没有软删除列，是真删除；数据库策略只允许 owner 删除。"""
+    """伏笔节点没有软删除列，是真删除；editor 经定义者函数 delete_foreshadow_step() 删除（009）。"""
     await require_role(c, w, "editor")
     if not await db.scalar(c, "SELECT 1 FROM foreshadow_step WHERE id = :id AND foreshadow_id = :f AND world_id = :w", id=sid, f=fid, w=w):
         raise not_found("伏笔节点")
-    n = await db.execute(c, "DELETE FROM foreshadow_step WHERE id = :id AND foreshadow_id = :f AND world_id = :w", id=sid, f=fid, w=w)
-    if not n:
-        raise ApiError(403, "forbidden", "删除伏笔节点需要所有者权限")
+    await db.scalar(c, "SELECT delete_foreshadow_step(:w, :id)", w=w, id=sid)
     return {"ok": True}

@@ -22,8 +22,8 @@ async def test_foreshadow_crud_chain_entities(admin):
     assert [x["kind"] for x in got["steps"]] == ["plant", "reinforce", "payoff"]
     # 删除节点：真删除，只有 owner 的数据库策略允许
     sid = got["steps"][1]["id"]
-    assert (await ed.delete(f"{p}/foreshadows/{f['id']}/steps/{sid}")).status_code == 403
-    assert (await ow.delete(f"{p}/foreshadows/{f['id']}/steps/{sid}")).status_code == 200
+    assert (await ed.delete(f"{p}/foreshadows/{f['id']}/steps/{sid}")).status_code == 200   # 009：editor 可删
+    assert (await ow.delete(f"{p}/foreshadows/{f['id']}/steps/{sid}")).status_code == 404
     assert len((await vw.get(f"{p}/foreshadows/{f['id']}")).json()["steps"]) == 2
     # 相关设定整体替换、再加回来（M8）
     r = await ed.put(f"{p}/foreshadows/{f['id']}/entities", json={"entity_ids": [bottle["id"]]})
