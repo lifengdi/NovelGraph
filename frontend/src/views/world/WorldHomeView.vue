@@ -54,12 +54,12 @@ const stats = computed(() => {
   return [
     { l: '设定', n: s.entities, sub: top || '还没有设定' },
     { l: '关系', n: s.relations, sub: '带章节区间' },
-    { l: '章节', n: s.chapters, sub: `${s.books} 本书 · 共 ${(s.words / 10000).toFixed(s.words >= 100000 ? 0 : 1)} 万字` },
+    { l: '章节', n: s.chapters, sub: `${s.books} 本书 · 共 ${s.words >= 10000 ? (s.words / 10000).toFixed(1) + ' 万' : s.words} 字` },
     { l: '伏笔', n: d.value.foreshadows.open + ' 待回收', sub: `已回收 ${d.value.foreshadows.paid}` },
   ]
 })
-const OPS: Record<string, string> = { insert: '新建', update: '修改', delete: '删除', restore: '恢复' }
-const TBLS: Record<string, string> = { entity: '设定', chapter: '章节', book: '书', relation: '关系', foreshadow: '伏笔', event: '事件', map_layer: '地图', map_feature: '地图要素', entity_state: '人物状态', outline_volume: '大纲·卷', outline_arc: '大纲·段' }
+const OPS: Record<string, string> = { I: '新建', U: '修改', D: '删除', insert: '新建', update: '修改', delete: '删除' }
+const TBLS: Record<string, string> = { entity: '设定', chapter: '章节', book: '书', relation: '关系', foreshadow: '伏笔', event: '事件', map_layer: '地图', map_feature: '地图要素', sync_batch: '同步批次', rule: '规则', world_member: '成员', entity_state: '人物状态', outline_volume: '大纲·卷', outline_arc: '大纲·段' }
 const when = (s: string) => {
   const t = new Date(s)
   const same = t.toDateString() === new Date().toDateString()
@@ -125,7 +125,7 @@ const keyText = computed(
             <tr><th>时间</th><th>对象</th><th>操作</th><th>谁</th></tr>
             <tr v-for="r in d.recent.slice(0, 8)" :key="r.id" class="click" @click="openRecent(r)">
               <td class="small">{{ when(r.at) }}</td>
-              <td>{{ r.label || '（无名）' }} <span class="muted small">{{ TBLS[r.tbl] ?? r.tbl }}</span></td>
+              <td>{{ r.label || '（' + (TBLS[r.tbl] ?? r.tbl) + '）' }} <span class="muted small">{{ TBLS[r.tbl] ?? r.tbl }}</span></td>
               <td>{{ OPS[r.op] ?? r.op }}</td>
               <td class="small">{{ r.actor_name ?? '系统' }}</td>
             </tr>

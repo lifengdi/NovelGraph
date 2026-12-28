@@ -35,7 +35,7 @@ async def dashboard(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
     recent = await db.rows(c, """SELECT h.id, h.tbl, h.row_id, h.op, h.at, h.actor, u.username AS actor_name,
                                         coalesce(h.after, h.before) AS snap
                                    FROM history h LEFT JOIN app_user u ON u.id = h.actor
-                                  WHERE h.world_id = :w AND h.tbl <> 'world' ORDER BY h.id DESC LIMIT 20""", w=w)
+                                  WHERE h.world_id = :w AND h.tbl NOT IN ('world', 'rule', 'world_key', 'sync_batch') ORDER BY h.id DESC LIMIT 20""", w=w)
     for r in recent:
         snap = r.pop("snap") or {}
         r["label"] = snap.get(LABEL.get(r["tbl"], ""), None)

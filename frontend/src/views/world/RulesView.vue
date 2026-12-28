@@ -11,7 +11,7 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 interface Subject { id: string; kind: string; name: string | null; type: string | null }
 interface Violation { id: number; rule_id: string; template: string; severity: 'error' | 'warn' | 'info'; message: string; status: 'open' | 'ignored' | 'fixed'; found_at: string; subjects: Subject[] }
 interface Rule { id: string; world_id: string | null; template: string; params: Record<string, unknown>; severity: string; enabled: boolean; note: string | null }
-interface RunResult { new: number; fixed: number; by_rule: Record<string, number>; ran: number; errors: unknown[] }
+interface RunResult { new: number; fixed: number; by_rule: Record<string, number>; ran: string[] | number; errors: unknown[] }
 
 const NAMES: Record<string, string> = {
   dead_reappears: '死人复活', realm_regress: '境界倒退', item_after_destroyed: '物品损毁后仍在用', age_mismatch: '年龄与世界历不符',
@@ -60,7 +60,7 @@ async function runAll() {
   const t0 = performance.now()
   try {
     const r = await api.post<RunResult>(`/worlds/${wid.value}/rules/run`)
-    lastRun.value = `刚刚完成 · 运行 ${r.ran} 条规则 · 新增 ${r.new} 条、修复 ${r.fixed} 条 · 用时 ${((performance.now() - t0) / 1000).toFixed(1)} 秒`
+    lastRun.value = `刚刚完成 · 运行 ${Array.isArray(r.ran) ? r.ran.length : r.ran} 条规则 · 新增 ${r.new} 条、修复 ${r.fixed} 条 · 用时 ${((performance.now() - t0) / 1000).toFixed(1)} 秒`
     if (r.errors?.length) msg.warning(`有 ${r.errors.length} 条规则运行出错`)
     else msg.success('全量检查完成')
     await load()
