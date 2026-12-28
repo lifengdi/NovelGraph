@@ -1,0 +1,2 @@
+[console_scripts]
+novelgraph-worker = novelgraph_worker.cli:main

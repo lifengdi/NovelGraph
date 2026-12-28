@@ -1,0 +1,154 @@
+{
+  "_doc": "由 worker/scripts/gen_vectors.py 生成。二进制字段均为标准 base64；AAD 为 UTF-8 字符串（| 连接）。",
+  "user": {
+    "user_id": "11111111-1111-4111-8111-111111111111",
+    "key_no": 3,
+    "passphrase": "correct horse battery staple 口令",
+    "kdf_params": {
+      "alg": "argon2id",
+      "m": 65536,
+      "t": 3,
+      "p": 1
+    },
+    "kdf_salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "kek": "x/AQS7dVwXGEQCEh6g6e+aEmnuFSkpz9zDFlGTfaioc=",
+    "ecdh_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAAEREiIjMzRERVVWZmd3eIiJmZqqqhRANCAAQkp58CAgDc6yqOKQdoFb6ln6RjxtEVC9MwUs8BwhGegBbT9qrZnobSxkYdjvAXhpSXWQ+wihhxMaz4jHnbnoCJ",
+    "sign_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAAAAAPDg0MCwoJCAcGBQQDAgEA/+6hRANCAARKBNtpgbVo0CdZKjHii1uyjslWpqmYjrQ+2EOtNWF3WDXgna8UQ7B5t41d1dJZVbzneQ6UP7tcsylIjbqC9k8a",
+    "ecdh_pub": "BCSnnwICANzrKo4pB2gVvqWfpGPG0RUL0zBSzwHCEZ6AFtP2qtmehtLGRh2O8BeGlJdZD7CKGHExrPiMeduegIk=",
+    "sign_pub": "BEoE22mBtWjQJ1kqMeKLW7KOyVamqZiOtD7YQ601YXdYNeCdrxRDsHm3jV3V0llVvOd5DpQ/u1yzKUiNuoL2Txo=",
+    "fingerprint": "5e302f3cab507539a73703bce84d8816791fafb4",
+    "private_aad": "keypair|11111111-1111-4111-8111-111111111111|3",
+    "private_nonce": "AQEBAQEBAQEBAQEB",
+    "private_cipher": "HP37Km5eBgL6tmbE41RtNuSPoh3VohEnmMTsY3LjT49ekB2E8S/N3RLbGGErVWXowi8tnk4dD/rtvcUddyLCQTYHcAt91ZLPkPWDe0/+MdWyd2PdoR+oyx12+iDofBaR++JlC3dhg6Pqm4XMKnGKo7/rr+R/EnQf8gmKxkLmKWpvslNYDos2OAygau1RlWUbgvyabkkB3aus2nhGB8h2W8/aJQ7dxqkLy9wQEORHStntuyd1BYauQm9Ubfq451QHQgZUHG4GmG8RpyCV9ZuaswvzeATob331QxiX60Hn+R+AXyywcHn9axa0xQBPQg53NTH+WX4rR8C2cLBchJ81HfTp5jvK8rsCLlOA6VsfSWJ9L3Sh+rzE2wmZv93x6PqvU9Uif4Rt/maRCNZn7a5moc2dKyt7HK+kbhsr1b31HhLCI6FoWuTq99EeSKvnq6+VLSd+j8q+nLlI4ByF259dyfSkfQq3xs9cgZvxobuf5162AcFojWImjNNTZYtvRsEMYqMbcJhYNpdJ/+eaPGpJUpJaxluz",
+    "recovery_phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+    "recovery_salt": "EBESExQVFhcYGRobHB0eHw==",
+    "recovery_key": "EcNPSh+u4b7YgVQusbOuSPmFLuhbDfcmo0Vx/Cujiow=",
+    "recovery_aad": "recovery|11111111-1111-4111-8111-111111111111|3",
+    "recovery_nonce": "AgICAgICAgICAgIC",
+    "recovery_cipher": "nEBOBF4ER+8PIUnmbfa9tm1KKad+uDfwO9ePHtU3LUnUbApzOqge41B9ezXV/AQxniynlFI+ew7mHCdDA2uNPUK5du0MDf81pCt68VLMajxd3Q9YQYwJSBpjE+Gno8rBhumS6641KVYGWuRoS6nHQqGdbJMbfkBcb1e0c/29E06FcYqEYjLq9ocXW4JRpV90Jet49bJ8Eiq1Pg8OXnkHqb718l2J8wZR/WPDhfvTxB6EA468IU/lNUh2OM4KC/3MJyZWgjeNqgt7xsOeZ8xn4qfqCTn6J1UufxotBqDlqC1sd26FDUEx8T2yKTYNkWrFnavA2Azpx4VzlFd7y9toZsA4CG/2COpgVQpyv86LNO5mJHUuab4UfY2YnnJd6tEkMNHSZIhSi3AbuJkK7As0qi6kqdTo2ASpQYdZx6Gr8TILBvAnTSa7efO0qq21rYGIab45nd+MX6uyVYUcc8g+nr4CbB+9esxC/lylX/kdwWO9O2uQDBdAn54jOPXGWrsYHLSUby1N0IQWWQO7BV+d+s9GzTkZ"
+  },
+  "owner": {
+    "user_id": "22222222-2222-4222-8222-222222222222",
+    "ecdh_pub": "BGsqKdF25kNStNybXbYkHPTapG2MaR7ba1FuWiMD/b8AlYzW2U7FanF4S9vGnKTzFcMfj09yI/tFzHnPvMJBgaQ=",
+    "sign_pub": "BEGkzISHG83cEsrEJa6YeMGjo+5c/AtUb4VAP/c9UOVXULG+sIOjQTeST8jI2D7nP4rLrai0Pqz/PZHevWkSj9g=",
+    "sign_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAAAAALu8zM3d3u7v//E1eb3wJGis6hRANCAARBpMyEhxvN3BLKxCWumHjBo6PuXPwLVG+FQD/3PVDlV1CxvrCDo0E3kk/IyNg+5z+Ky62otD6s/z2R3r1pEo/Y",
+    "fingerprint": "5bf8c58481ed7c5c0f75a2819e85a584932b1505"
+  },
+  "world_key": {
+    "world_id": "33333333-3333-4333-8333-333333333333",
+    "key_version": 2,
+    "recipient_user_id": "11111111-1111-4111-8111-111111111111",
+    "recipient_key_no": 3,
+    "dek": "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoM=",
+    "hkdf_salt": "MzMzMzMzQzODMzMzMzMzMw==",
+    "hkdf_info": "novelgraph-wrap|2",
+    "ephemeral_pub": "BNeX/hP2fQByaHXWtHRUDuvb6A6HWyK0kRYmp5at5PR5pX/hTGRXNMBd1N5GF5QEw8KanjvkspmqwPfP8Awt56w=",
+    "wrapped_dek": "6GRZlc75z/GX1grmNe/jwX/UpDngVD4Avn7TMfMMQWiRKmdBuGLlIg==",
+    "signed_message": "novelgraph-world-key|33333333-3333-4333-8333-333333333333|11111111-1111-4111-8111-111111111111|2|3|BNeX/hP2fQByaHXWtHRUDuvb6A6HWyK0kRYmp5at5PR5pX/hTGRXNMBd1N5GF5QEw8KanjvkspmqwPfP8Awt56w=|6GRZlc75z/GX1grmNe/jwX/UpDngVD4Avn7TMfMMQWiRKmdBuGLlIg==",
+    "signature_p1363": "ARx3b7wMzFUDGONbZBmSC/hKghHVfSY5P3N0nrZ86W/mS4YCVHSMz1FGlzBsv5p6P7kiWHs+gF8BZk2THpGv/w==",
+    "signature_der": "MEUCIAEcd2+8DMxVAxjjW2QZkgv4SoIR1X0mOT9zdJ62fOlvAiEA5kuGAlR0jM9RRpcwbL+aej+5Ilh7PoBfAWZNkx6Rr/8=",
+    "wrapper_user_id": "22222222-2222-4222-8222-222222222222"
+  },
+  "ids": {
+    "chapter_id": "55555555-5555-4555-8555-555555555555",
+    "book_id": "44444444-4444-4444-8444-444444444444",
+    "entity_id": "66666666-6666-4666-8666-666666666666",
+    "event_id": "77777777-7777-4777-8777-777777777777",
+    "conversation_id": "88888888-8888-4888-8888-888888888888",
+    "body_rev": 7
+  },
+  "subkeys": {
+    "k_hash": "JErvGZ+gMy3XhRKbM1rFrbCb3PAtPVYQFw76mZrloA0=",
+    "k_index": "+LSnyzAxemaHaNvqGrIFYaE1jdzHAIFwSRBUfa+ZQu8="
+  },
+  "hash": {
+    "text": "第一段。\n\n  第二段，有首尾空白。  \n \n\n第三段\n含换行。\n",
+    "body_hash": "9683e518c79541be5523a8b732c7618df5f660107e47099d21722f3f1f967539",
+    "paragraphs": [
+      "第一段。",
+      "第二段，有首尾空白。",
+      "第三段\n含换行。"
+    ],
+    "paragraph_hashes": [
+      "ec75ff0264d941a27f9bd70406bbd6db0ad4463ef8a8717a4acd11fe27e6b233",
+      "829c59d2d93e3f091d22f0b2fa9c1827fd4a3f6fd6983bd61c605a3efd23d7d4",
+      "c67582adbf7401aa22341fcd2e465f9c747e59d81534074a07ab53b0a35ed3f0"
+    ]
+  },
+  "ciphertexts": {
+    "chapter_body": {
+      "plaintext": "第一段。\n\n  第二段，有首尾空白。  \n \n\n第三段\n含换行。\n",
+      "aad": "chapter|55555555-5555-4555-8555-555555555555|44444444-4444-4444-8444-444444444444|2|7",
+      "nonce": "CgoKCgoKCgoKCgoK",
+      "cipher": "7a4iVg9h7TK2IseDTxPIkccH1z5iWOpIXtgBH3B41grkKxeDlHg1U6NxiYiCyYP1iJ4Viv9k+uHObi75r1tTqJDVuCiuU0meTp3V/8cxn6MlKmUd+d3YD4yrPQ=="
+    },
+    "chapter_summary": {
+      "plaintext": "本章摘要：沈砚入坊市。",
+      "aad": "chapter.summary|55555555-5555-4555-8555-555555555555|2",
+      "nonce": "CwsLCwsLCwsLCwsL",
+      "cipher": "LKTs5oaA9+62Gv/OrJkSA4j60vzM99zDpOzO6hZRtqw/H2jMm9KXoLsdT+SAYz+mGA==",
+      "summary_cipher": "CwsLCwsLCwsLCwsLLKTs5oaA9+62Gv/OrJkSA4j60vzM99zDpOzO6hZRtqw/H2jMm9KXoLsdT+SAYz+mGA=="
+    },
+    "chapter_revision": {
+      "plaintext": "第一段。\n\n  第二段，有首尾空白。  \n \n\n第三段\n含换行。\n",
+      "aad": "revision|55555555-5555-4555-8555-555555555555|4|2",
+      "nonce": "DAwMDAwMDAwMDAwM",
+      "cipher": "e2fBUH2+1B/lFlhw0oWIN2CX9hXVoiqIivmLwtJ4ehOyfqU4MV9drh5jtUPO+EMJGOU0aiV7VVSL0qslTOxVpSoUN8Jja05pEyB7dGmIhmXCd/0lfScnJCWQUQ=="
+    },
+    "event_summary": {
+      "plaintext": "事件摘要",
+      "aad": "event.summary|77777777-7777-4777-8777-777777777777|2",
+      "nonce": "DQ0NDQ0NDQ0NDQ0N",
+      "cipher": "wyBFGybIsF3NnHP0ZxeTyRgEULUpKNOBIjrJ6w=="
+    },
+    "state_note": {
+      "plaintext": "境界突破的说明",
+      "aad": "state.note|66666666-6666-4666-8666-666666666666|55555555-5555-4555-8555-555555555555|2",
+      "nonce": "Dg4ODg4ODg4ODg4O",
+      "cipher": "DJv0Gp26njmtRYwQX2VM6J4tyeCNNF5ixCTf334eYKlusmx1hA=="
+    },
+    "conversation": {
+      "plaintext": "[{\"q\":\"沈砚是谁？\"}]",
+      "aad": "conversation|88888888-8888-4888-8888-888888888888|11111111-1111-4111-8111-111111111111|2",
+      "nonce": "Dw8PDw8PDw8PDw8P",
+      "cipher": "oi4+P4dPhNvTdP9nnPTqJdP6I9xTQJJsNHduWuwNXhc8s5CZ/luYnW4="
+    },
+    "task_payload": {
+      "plaintext": "{\"question\": \"沈砚的师父是谁？\", \"scope\": \"book\", \"book_id\": \"44444444-4444-4444-8444-444444444444\", \"max_chapter\": 12}",
+      "aad": "task|9001|0|2",
+      "nonce": "EBAQEBAQEBAQEBAQ",
+      "cipher": "I9WZKhDQYbhjNmNVOBcUmYHwyA1Asv/LxM8B7WxzZHV1lVM/iVX8dat5qK4t696PTCyMJ18/p7vD9s9+LfBUz+6Ea8H6r4AdZaxjtd/Di6R7cmaJNceTA7hQzJNSmNY3tvCxluljzoCFzSDJVoS5roBXxNteimthdPn/py5qhct2aY1ZbijjkGUt1o3Iyso="
+    },
+    "answer_chunk_1": {
+      "plaintext": "沈砚的师父是葛老[",
+      "aad": "task|9001|1|2",
+      "nonce": "ERERERERERERERER",
+      "cipher": "mEyqAFqczgYoFq7rUzJUxkyh6ivxMehKZfwUPkdQkljkKbEOswNknN0="
+    },
+    "answer_chunk_2": {
+      "plaintext": "ent-1]。",
+      "aad": "task|9001|2|2",
+      "nonce": "EhISEhISEhISEhIS",
+      "cipher": "JbOBycH097/dXFxGcwjb7dg6kPSq6qJrvQ=="
+    },
+    "search_result": {
+      "plaintext": "[{\"chapter_id\":\"55555555-5555-4555-8555-555555555555\",\"offset\":1500,\"score\":0.8123}]",
+      "aad": "task|9002|1|2",
+      "nonce": "ExMTExMTExMTExMT",
+      "cipher": "dKXCA/mNaaKKZ/Y6geROaQKQoAZfZW20YgHTatM8POle6o0wRHqZY9iMueQABzcbAgXV/prQYjreF0kuxHIk43eUGqF1sofYICjF3yJh974JOVfrk1wCVoQzsFVtE7RDrh2FyQ=="
+    },
+    "suggestion": {
+      "plaintext": "警告说明文字",
+      "aad": "suggestion|9003|2|5|2",
+      "nonce": "FBQUFBQUFBQUFBQU",
+      "cipher": "SmwEcKAnEln12NhrOCkBkBg7HEySLge3a9QwV85kGuSB7w=="
+    },
+    "index_shard": {
+      "plaintext": "{\"shard\":\"data\"}",
+      "aad": "index|33333333-3333-4333-8333-333333333333|3",
+      "nonce": "FRUVFRUVFRUVFRUV",
+      "cipher": "aoXPOlH2U/jLhoJzXWB9LPf9ZAeucwJ5/0VUtOGwCck=",
+      "key": "k_index"
+    }
+  }
+}
