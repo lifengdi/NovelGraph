@@ -1,0 +1,56 @@
+# SITE_ADDRESS：域名（自动申请并续期 TLS 证书），例如 novel.example.com。
+#   本机试验：localhost（Caddy 内置 CA 自签证书）；纯 HTTP 内网试验：:80（不启用 TLS、HSTS 无意义）
+{
+	# 管理接口只在容器内
+	admin localhost:2019
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# 6.3 的 CSP；style-src 'unsafe-inline' 与 img-src 与 App 中间件（backend/app/main.py）一致，Naive UI 运行时注入样式需要
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	# 指标只允许内网（App 路由实际在 /api/v1/metrics；/api/metrics 一并挡住）。非内网来源直接 403，即使带 token
+	@metrics_public {
+		path /api/metrics /api/v1/metrics
+		not remote_ip private_ranges
+	}
+	handle @metrics_public {
+		respond "forbidden" 403
+	}
+
+	# 网关：Worker WebSocket、问答与正文检索的 SSE（关闭缓冲，立即 flush）
+	@gateway path /worker/ws /api/v1/worlds/*/ai/ask /api/v1/worlds/*/ai/search-body
+	handle @gateway {
+		reverse_proxy ws-gateway:8001 {
+			flush_interval -1
+			transport http {
+				read_timeout 20m
+			}
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy app:8000 {
+			flush_interval -1
+		}
+	}
+
+	# 静态前端，SPA 回退
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

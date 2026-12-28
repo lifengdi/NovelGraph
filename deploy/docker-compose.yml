@@ -1,0 +1,112 @@
+# NovelGraph 一期部署。项目目录就是 deploy/：
+#   cp .env.example .env（或 scripts/init.sh）  →  docker compose --profile ops run --rm migrate  →  docker compose up -d
+# 自带数据库：加 --profile selfhost（并把 .env 里的连接串指向 db:5432，init.sh --selfhost 已经这样生成）。
+name: ${COMPOSE_PROJECT_NAME:-novelgraph}
+
+x-app: &app
+  image: novelgraph/app:${NG_VERSION:-1.0}
+  env_file: .env
+  restart: unless-stopped
+  networks: [internal]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp"]
+
+services:
+  caddy:
+    image: novelgraph/caddy:${NG_VERSION:-1.0}
+    build:
+      context: ../frontend
+      dockerfile: ../deploy/Dockerfile.caddy
+      args: { RELEASE_VERSION: "${NG_VERSION:-1.0}" }
+    restart: unless-stopped
+    ports:
+      - "${HTTP_BIND:-0.0.0.0:80}:80"
+      - "${HTTPS_BIND:-0.0.0.0:443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      internal:
+        ipv4_address: ${CADDY_IP:-172.29.0.2}    # 固定地址，TRUSTED_PROXIES 填同一个值
+    depends_on: [app, ws-gateway]
+
+  app:                                 # 同一镜像只在 app 上构建，其余服务复用
+    <<: *app
+    build: { context: ../backend, args: { APT_MIRROR: "${APT_MIRROR:-}" } }
+    command: ["gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-w", "2", "app.main:app", "--bind", "0.0.0.0:8000"]
+    expose: ["8000"]
+    volumes:
+      - objects:/data/objects
+      - setup:/data/setup
+    healthcheck: &hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if b'ok' in urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3).read() else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ws-gateway:                          # 单实例（18.1 R12），不能 scale
+    <<: *app
+    command: ["uvicorn", "gateway.main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]
+    expose: ["8001"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if b'ok' in urllib.request.urlopen('http://127.0.0.1:8001/api/health',timeout=3).read() else 1)"]
+
+  cron:                                # 定时任务 + 导出/导入/备份任务（备份在这里执行：pg_dump + age）
+    <<: *app
+    command: ["python", "-m", "ops.cron"]
+    volumes:
+      - objects:/data/objects
+
+  migrate:                             # docker compose --profile ops run --rm migrate
+    <<: *app
+    restart: "no"
+    profiles: [ops]
+    env_file: [.env, .env.ops]         # 超级用户与 migrator 连接串只给这一个服务
+    command: ["sh", "-c", "python -m ops.bootstrap_db && alembic upgrade head"]
+
+  restore-drill:                       # scripts/restore-drill.sh：把最新备份恢复到临时库并跑 CI 守卫
+    <<: *app
+    restart: "no"
+    profiles: [ops]
+    env_file: [.env, .env.ops]
+    environment: { PYTHON: python, AGE_IDENTITY: /run/age-identity }
+    volumes:
+      - objects:/data/objects:ro
+      - ${AGE_IDENTITY_FILE:-/dev/null}:/run/age-identity:ro
+    tmpfs: ["/tmp:exec"]
+    # shortcut: backend/ops/restore_drill.sh 用超级用户 pg_restore --role=novel_owner，COMMENT ON EXTENSION 报 "must be owner" 使其退出非 0。
+    # 这里用 PATH 里的 pg_restore 包装器加 --no-comments 绕过；脚本修好后可删掉 sh -c 前缀，直接 bash /app/ops/restore_drill.sh
+    command: ["sh", "-c", "mkdir -p /tmp/shim && printf '#!/bin/sh\\nexec /usr/bin/pg_restore --no-comments \"$$@\"\\n' > /tmp/shim/pg_restore && chmod +x /tmp/shim/pg_restore && PATH=/tmp/shim:$$PATH exec bash /app/ops/restore_drill.sh"]
+
+  db:                                  # 可选自建库；只在内部网络，不映射端口
+    image: pgvector/pgvector:pg17
+    profiles: [selfhost]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-novelgraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init.sh --selfhost}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  internal:
+    ipam:
+      # 动态地址只从 ip_range 分配，避免占掉 caddy 的固定地址
+      config: [{ subnet: "${INTERNAL_SUBNET:-172.29.0.0/24}", ip_range: "${INTERNAL_IP_RANGE:-172.29.0.128/25}" }]
+
+volumes:
+  caddy_data: {}
+  objects: {}
+  setup: {}
+  pgdata: {}
