@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 数据库层回归用例：临时容器 ng-sqltest（不映射端口）里建新库，按 alembic 的方式执行 sql/000-008，再跑全部用例。
+# 数据库层回归用例：临时容器 ng-sqltest（不映射端口）里建新库，按 alembic 的方式执行 sql/000-010，再跑全部用例。
 # 用法：backend/tests/sql/run.sh        （NG_KEEP=1 保留容器便于排查；PERF=0 跳过性能）
 # 退出码：0 全部通过；1 有失败或报错。
 set -u
@@ -27,9 +27,9 @@ done
 dk exec $C psql -X -U postgres -qc "CREATE DATABASE $DB" || exit 1
 dk exec $C mkdir -p /sql /t && dk cp "$SQL/." $C:/sql && dk cp "$HERE/." $C:/t || exit 1
 
-echo "== 迁移：000（超级用户）+ 001-008（SET ROLE novel_owner）"
+echo "== 迁移：000（超级用户）+ 001-010（SET ROLE novel_owner）"
 dk exec $C psql -X -U postgres -d $DB -q -v ON_ERROR_STOP=1 -f /sql/000_bootstrap_superuser.sql || { echo "000 失败"; exit 1; }
-for f in $(ls "$SQL" | grep -E '^00[1-9]_.*\.sql$' | sort); do
+for f in $(ls "$SQL" | grep -E '^(00[1-9]|0[1-9][0-9])_.*\.sql$' | sort); do
   dk exec $C psql -X -U postgres -d $DB -q -v ON_ERROR_STOP=1 -c 'SET ROLE novel_owner' -f /sql/$f >"$LOG" 2>&1 \
     || { echo "迁移 $f 失败："; cat "$LOG"; exit 1; }
   echo "  $f OK"

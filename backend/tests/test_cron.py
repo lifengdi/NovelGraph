@@ -168,7 +168,7 @@ async def test_hourly_and_daily_cleanup(admin):
     assert not Path(get_settings().object_store_dir, "worlds", str(w), "exports", f"{jid}.json").exists()
     assert su("SELECT count(*) FROM notification WHERE user_id = %s AND title = 'old-unread'", user)[0][0] == 1
     assert su("SELECT count(*) FROM notification WHERE user_id = %s AND title = 'old-read'", user)[0][0] == 0
-    assert su("SELECT count(*) FROM job WHERE kind = 'backup' AND status = 'queued'")[0][0] >= 1          # 每天排一次备份
+    # 定时备份由 cron.scheduled_backup() 按系统设置 backup_schedule 建任务（见 test_round7）
 
 
 async def test_chapter_revision_pruning(admin):
@@ -193,7 +193,8 @@ async def test_monthly_partitions_and_audit(admin):
     su("ALTER TABLE history_2020_01 OWNER TO novel_owner")
     su("INSERT INTO audit_log (action, at) VALUES ('test.old_entry', now() - interval '400 days'), ('test.new_entry', now())")
     res = await cron.monthly()
-    assert "history_2020_01" in res["history_dropped"] and res["audit_log"] >= 1
+    assert "history_2020_01" in res["history_dropped"]
+    assert (await cron.daily())["audit_log"] >= 1        # 审计保留天数由系统设置 audit_retention_days 决定（默认 365）
     assert su("SELECT to_regclass('public.history_2020_01')")[0][0] is None
     assert su("SELECT count(*) FROM audit_log WHERE action = 'test.new_entry'")[0][0] >= 1
     assert su("SELECT count(*) FROM audit_log WHERE action = 'test.old_entry'")[0][0] == 0
@@ -235,4 +236,4 @@ async def test_admin_cli_and_metrics(admin):
 
 async def test_run_once_all_groups(admin):
     out = await cron.run_once(all_groups=True)
-    assert set(out) == {"reclaimed", "purge", "accounts", "jobs", "hourly", "daily", "monthly"}
+    assert set(out) == {"reclaimed", "purge", "accounts", "backup_scheduled", "jobs", "hourly", "daily", "monthly"}

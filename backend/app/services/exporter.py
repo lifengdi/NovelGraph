@@ -239,37 +239,37 @@ async def generate(c: AsyncConnection, w: uuid.UUID, fmt: str, book: uuid.UUID |
     return raw, f"{_safe(world['name'])}-{fmt}.{ext}", ctype
 
 
-# ---------- 任务（job kind=export）：请求内同步或 cron 调用；状态更新走 novel_cron（008 起业务连接改不了 status/result_key）----------
+# ---------- 任务（job kind=export）：请求内同步或 cron 调用 ----------
+# 以发起人身份（业务连接，RLS 生效）生成；状态更新走定义者函数 job_progress()，Web 进程不用 novel_cron（G7）
 SYNC_LIMIT = 5000       # 实体数不超过这个数就在请求里生成，否则留给 cron
 EXPIRE_DAYS = 7
 
 
-async def process_export_job(job_id: uuid.UUID) -> str:
+async def process_export_job(job_id: uuid.UUID, user_id: uuid.UUID) -> str:
     from .. import storage
-    async with db.tx("cron") as cc:
-        job = await db.one(cc, "UPDATE job SET status = 'running' WHERE id = :j AND kind = 'export' AND status = 'queued' RETURNING *", j=job_id)
-    if not job:
-        return "skipped"
+    async with db.tx("app", user_id) as c:
+        if not await db.scalar(c, "SELECT job_progress(:j, 'running')", j=job_id):
+            return "skipped"
+        job = await db.one(c, "SELECT id, world_id, params, created_by FROM job WHERE id = :j", j=job_id)
     try:
-        async with db.tx("cron") as cc:
+        async with db.tx("app", user_id) as c:
             # H4：执行时再确认发起人仍是该世界的 editor 以上成员
-            ok = await db.scalar(cc, "SELECT 1 FROM world_member WHERE world_id = :w AND user_id = :u AND role IN ('owner','editor')",
-                                 w=job["world_id"], u=job["created_by"])
+            ok = await db.scalar(c, "SELECT 1 FROM world_member WHERE world_id = :w AND user_id = app_uid() AND role IN ('owner','editor')",
+                                 w=job["world_id"])
             if not ok:
                 raise PermissionError("发起人已不是该世界的编辑者，导出作废")
             fmt = (job["params"] or {}).get("format", "markdown")
             book = (job["params"] or {}).get("book")
-            raw, fname, _ = await generate(cc, job["world_id"], fmt, uuid.UUID(book) if book else None)
+            raw, fname, _ = await generate(c, job["world_id"], fmt, uuid.UUID(book) if book else None)
         key = f"worlds/{job['world_id']}/exports/{job_id}.{fname.rsplit('.', 1)[-1]}"
         size = storage.put(key, raw)
-        async with db.tx("cron") as cc:
-            await db.execute(cc, """UPDATE job SET status = 'done', result_key = :k, size_bytes = :s, error = NULL,
-                                    params = params || CAST(:p AS jsonb), expires_at = now() + make_interval(days => :d) WHERE id = :j""",
-                             k=key, s=size, p={"filename": fname}, d=EXPIRE_DAYS, j=job_id)
+        async with db.tx("app", user_id) as c:
+            await db.execute(c, "SELECT job_progress(:j, 'done', :k, :z, NULL, CAST(:p AS jsonb), :d)", j=job_id, k=key, z=size,
+                             p={"filename": fname}, d=EXPIRE_DAYS)
         return "done"
     except Exception as e:  # noqa: BLE001
-        async with db.tx("cron") as cc:
-            await db.execute(cc, "UPDATE job SET status = 'failed', error = :e WHERE id = :j", e=f"{type(e).__name__}: {e}"[:500], j=job_id)
+        async with db.tx("app", user_id) as c:
+            await db.execute(c, "SELECT job_progress(:j, 'failed', NULL, NULL, :e)", j=job_id, e=f"{type(e).__name__}: {e}"[:500])
         return "failed"
 
 

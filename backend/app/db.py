@@ -2,7 +2,8 @@
 
 - 业务连接池（novel_app）：每个请求一个事务，事务开头 `set_config('app.user_id', uid, true)`【R31】，RLS 依赖它。
 - 鉴权连接池（novel_auth）：账号、会话、设备令牌、私钥密文。
-- 定时任务连接（novel_cron）：只由 ops.cron 使用。
+- 定时任务连接（novel_cron）：只由 ops/ 下的定时任务使用；Web 进程不用（第 7 轮 G7）。
+- 只读维护连接（novel_backup，kind='backup'）：/metrics 等跨世界只读汇总。
 所有 SQL 都用 SQLAlchemy Core 的 text()，不用 ORM：表结构、触发器、RLS 都在数据库里，应用层只做薄封装。
 """
 from __future__ import annotations
@@ -23,7 +24,8 @@ _engines: dict[str, AsyncEngine] = {}
 def _engine(kind: str) -> AsyncEngine:
     if kind not in _engines:
         s = get_settings()
-        url = {"app": s.database_url, "auth": s.auth_database_url, "cron": s.cron_database_url}[kind]
+        url = {"app": s.database_url, "auth": s.auth_database_url, "cron": s.cron_database_url,
+               "backup": s.backup_database_url.replace("postgresql://", "postgresql+psycopg://", 1)}[kind]
         # PgBouncer 事务模式下关闭服务端预编译【R31】
         _engines[kind] = create_async_engine(
             url, pool_size=10, max_overflow=10, pool_pre_ping=True,

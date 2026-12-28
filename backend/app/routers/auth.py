@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import db, sysconf
 from ..config import get_settings
 from ..deps import COOKIE, Principal, client_ip, principal, session_any
 from ..errors import ApiError, bad_request, not_found
@@ -87,31 +87,45 @@ class LoginIn(BaseModel):
     remember: bool = False
 
 
+def _int(v: Any, default: int, lo: int, hi: int = 10**6) -> int:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return default
+    return n if lo <= n <= hi else default
+
+
 async def _new_session(uid: uuid.UUID, stage: str, request: Request, response: Response) -> str:
     s = get_settings()
+    ttl = _int(await sysconf.get("session_ttl_hours", s.session_ttl_hours), s.session_ttl_hours, 1, 720)   # 系统设置：新会话时长
     tok, csrf = new_token(), new_token(16)
     async with db.tx("auth") as c:
         await db.execute(c, """INSERT INTO user_session (token_hash, user_id, csrf_token, stage, mfa_at, expires_at, ip, user_agent)
                                VALUES (:th, :u, :csrf, :st, CASE WHEN :st = 'full' THEN now() END,
                                        now() + make_interval(hours => :ttl), CAST(:ip AS inet), :ua)""",
-                         th=sha256_hex(tok), u=uid, csrf=csrf, st=stage, ttl=s.session_ttl_hours,
+                         th=sha256_hex(tok), u=uid, csrf=csrf, st=stage, ttl=ttl,
                          ip=client_ip(request), ua=(request.headers.get("user-agent") or "")[:300])
     response.set_cookie(COOKIE, tok, httponly=True, secure=s.cookie_secure, samesite="strict",
-                        max_age=s.session_ttl_hours * 3600, path="/")
+                        max_age=ttl * 3600, path="/")
     return csrf
 
 
 async def _throttle(ip: str | None, username: str) -> None:
-    """同 IP 20 次失败锁 1 小时；同账号不锁定，第 3 次起渐进延迟（1、2、4…秒，上限 30 秒）【R24】。"""
+    """同 IP 失败达到 login_lock.attempts 次锁 login_lock.minutes 分钟（系统设置，默认 20 次 / 60 分钟）；
+    同账号不锁定，第 3 次起渐进延迟（1、2、4…秒，上限 30 秒）【R24】。"""
+    lock = await sysconf.get("login_lock", None)
+    lock = lock if isinstance(lock, dict) else {}
+    attempts, minutes = _int(lock.get("attempts"), 20, 1), _int(lock.get("minutes"), 60, 1)
     async with db.tx("auth") as c:
         ip_fail = await db.scalar(c, """SELECT count(*) FROM login_attempt
-                                        WHERE key = :k AND NOT success AND at > now() - interval '1 hour'""", k=f"ip:{ip}")
+                                        WHERE key = :k AND NOT success AND at > now() - make_interval(mins => :m)""",
+                                  k=f"ip:{ip}", m=minutes)
         user_fail = await db.scalar(c, """SELECT count(*) FROM login_attempt
                                           WHERE key = :k AND NOT success AND at > now() - interval '15 minutes'
                                             AND at > coalesce((SELECT max(at) FROM login_attempt WHERE key = :k AND success), '-infinity')""",
                                     k=f"user:{username.lower()}")
-    if ip_fail >= 20:
-        raise ApiError(429, "ip_locked", "失败次数过多，此 IP 已锁定 1 小时")
+    if ip_fail >= attempts:
+        raise ApiError(429, "ip_locked", f"失败次数过多，此 IP 已锁定 {minutes} 分钟")
     if user_fail >= 2:
         await asyncio.sleep(min(30, 2 ** (user_fail - 2)))
 
@@ -537,26 +551,48 @@ async def cancel_delete(request: Request, p: Principal = Depends(principal)):
 
 # ---------------- 凭邀请注册（16.3）----------------
 class RegisterIn(BaseModel):
-    invite_token: str
+    invite_token: str = ""
     username: str = Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9_.\-\u4e00-\u9fff]+$")
     password: str = Field(min_length=10, max_length=200)
 
 
 @router.post("/auth/register")
 async def register(body: RegisterIn, request: Request, response: Response):
-    """只有带有效邀请才能注册（系统设置 allow_register 打开时可以不带邀请）。注册后用 /invite/{token}/accept 加入世界。"""
+    """只有带有效邀请才能注册（系统设置 allow_register 打开时可以不带邀请）。
+    带邀请时在同一流程里接受邀请（消耗令牌，G5），返回 world_id；邀请在注册过程中被别人抢先用掉则撤销新账号并返回 410。"""
     from ..deps import rate_limit
     rate_limit(f"reg:{client_ip(request)}", 10, 3600)
+    th = sha256_hex(body.invite_token) if body.invite_token else None
+    open_reg = sysconf_true(await sysconf.get("allow_register", False))
     async with db.tx("auth") as c:
-        open_reg = bool(await db.scalar(c, "SELECT value = 'true'::jsonb FROM system_setting WHERE key = 'allow_register'"))
-        if not open_reg and not await db.scalar(c, "SELECT invitation_valid(:th)", th=sha256_hex(body.invite_token)):
+        valid = bool(th and await db.scalar(c, "SELECT invitation_valid(:th)", th=th))
+        if not open_reg and not valid:
             raise ApiError(410, "invite_invalid", "邀请无效、已使用、已撤销或已过期")
         if await db.scalar(c, "SELECT 1 FROM app_user WHERE lower(username) = lower(:u)", u=body.username):
             raise ApiError(409, "duplicate", "用户名已存在")
         uid = uuid.uuid4()
         await db.execute(c, "INSERT INTO app_user (id, username, password_hash) VALUES (:id, :u, :h)",
                          id=uid, u=body.username, h=hash_password(body.password))
+    world_id = None
+    if valid:
+        try:
+            async with db.tx("app", uid) as c:
+                world_id = await db.scalar(c, "SELECT accept_invitation(:th)", th=th)
+                for o in await db.rows(c, "SELECT user_id FROM world_member WHERE world_id = :w AND role = 'owner'", w=world_id):
+                    await db.execute(c, "SELECT notify(:u, :w, 'member_waiting_key', :t, :l)", u=o["user_id"], w=world_id,
+                                     t=f"{body.username} 加入了世界，等待授权正文", l=f"/w/{world_id}/settings/members")
+        except Exception:
+            if not open_reg:        # 令牌被抢先用掉：不留下没有任何世界权限的账号
+                async with db.tx("auth") as c:
+                    await db.execute(c, "DELETE FROM app_user WHERE id = :id", id=uid)
+                raise ApiError(410, "invite_invalid", "邀请无效、已使用、已撤销或已过期")
+            world_id = None
     csrf = await _new_session(uid, "full", request, response)
     async with db.tx("auth", uid) as c:
         await _audit(c, "account.register", body.username, request)
-    return {"user": {"id": str(uid), "username": body.username, "is_admin": False}, "csrf": csrf}
+    return {"user": {"id": str(uid), "username": body.username, "is_admin": False}, "csrf": csrf,
+            "world_id": str(world_id) if world_id else None}
+
+
+def sysconf_true(v: Any) -> bool:
+    return v is True

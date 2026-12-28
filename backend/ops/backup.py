@@ -14,7 +14,11 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from app import db, storage
+from datetime import datetime, timezone
+
+import httpx
+
+from app import db, storage, sysconf
 from app.config import get_settings
 
 
@@ -42,6 +46,22 @@ def _encrypt(src: Path, dst: Path) -> bool:
     return True
 
 
+async def notify_webhook(event: str, payload: dict) -> bool:
+    """系统设置 webhook_url（16.7）：事件发生时 POST 一条 JSON。未配置或不是 http(s) 就不发；失败只记日志，不影响任务状态。"""
+    url = await sysconf.get("webhook_url", "", kind="cron")
+    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        return False
+    body = {"event": event, "at": datetime.now(timezone.utc).isoformat(), **payload}
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as cli:
+            r = await cli.post(url, json=body)
+        return r.status_code < 400
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger("ops.backup").warning("webhook failed", exc_info=True)
+        return False
+
+
 async def process_backup_job(job_id: uuid.UUID) -> str:
     async with db.tx("cron") as c:
         job = await db.one(c, "UPDATE job SET status = 'running' WHERE id = :j AND kind = 'backup' AND status = 'queued' RETURNING id", j=job_id)
@@ -64,6 +84,7 @@ async def process_backup_job(job_id: uuid.UUID) -> str:
             await db.execute(c, "UPDATE job SET status = 'failed', error = :e WHERE id = :j", e=str(e)[:500], j=job_id)
             await db.execute(c, """INSERT INTO notification (user_id, kind, title)
                                    SELECT id, 'backup_failed', '备份失败：' || left(:e, 150) FROM app_user WHERE is_admin AND NOT disabled""", e=str(e))
+        await notify_webhook("backup_failed", {"job_id": str(job_id), "error": str(e)[:500]})
         return "failed"
 
 

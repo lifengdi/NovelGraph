@@ -23,7 +23,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from app import db, storage
+from app import db, storage, sysconf
 from app.config import get_settings
 from app.services import exporter, importer
 
@@ -60,6 +60,7 @@ async def _call_anonymize(user: uuid.UUID, job: uuid.UUID) -> str:
 
 
 async def purge_worlds() -> dict:
+    await sweep_pending_storage()
     res = {"done": 0, "failed": 0}
     async with db.tx("cron") as c:
         jobs = await db.rows(c, f"""SELECT id, world_id, created_by FROM job WHERE kind = 'purge_world' AND status = 'queued'
@@ -73,13 +74,33 @@ async def purge_worlds() -> dict:
             async with db.tx("cron") as c:
                 await db.execute(c, "UPDATE job SET status = 'failed', error = :e WHERE id = :j AND status = 'queued'", e=err, j=j["id"])
         if st == "done":
-            storage.delete_prefix(f"worlds/{j['world_id']}/")       # 只有数据库确认清除成功才删对象存储
+            await _purge_storage(j["id"], j["world_id"])             # 只有数据库确认清除成功才删对象存储
             res["done"] += 1
         else:
             res["failed"] += 1
             async with db.tx("cron") as c:
                 await _notify(c, j["created_by"], j["world_id"], "purge_failed", "清除世界没有执行：授权已失效或被拒绝，世界数据保持原样")
     return res
+
+
+async def _purge_storage(job: uuid.UUID, world: uuid.UUID) -> None:
+    storage.delete_prefix(f"worlds/{world}/")
+    async with db.tx("cron") as c:
+        await db.execute(c, "UPDATE job SET params = params - 'storage_pending' WHERE id = :j", j=job)
+
+
+async def sweep_pending_storage() -> int:
+    """G6：数据库已清除、但对象存储前缀因崩溃没删掉的世界（params.storage_pending）补删。"""
+    async with db.tx("cron") as c:
+        jobs = await db.rows(c, """SELECT id, params->>'purged_world' AS w FROM job
+                                    WHERE kind = 'purge_world' AND status = 'done' AND params->'storage_pending' IS NOT NULL LIMIT 50""")
+    for j in jobs:
+        if j["w"]:
+            await _purge_storage(j["id"], uuid.UUID(j["w"]))
+        else:
+            async with db.tx("cron") as c:
+                await db.execute(c, "UPDATE job SET params = params - 'storage_pending' WHERE id = :j", j=j["id"])
+    return len(jobs)
 
 
 async def delete_accounts() -> dict:
@@ -101,20 +122,71 @@ async def delete_accounts() -> dict:
 
 
 async def run_queued_jobs() -> dict:
-    """排队中的导出 / 导入（大文件）和备份任务。"""
-    res = {"export": 0, "import": 0, "backup": 0}
+    """排队中的导出 / 导入（大文件）、备份和恢复任务。导入导出以发起人身份执行（job_progress 要求调用者是创建者）。"""
+    res = {"export": 0, "import": 0, "backup": 0, "restore": 0}
     async with db.tx("cron") as c:
-        jobs = await db.rows(c, "SELECT id, kind FROM job WHERE kind IN ('export','import','backup') AND status = 'queued' ORDER BY created_at LIMIT 10")
+        jobs = await db.rows(c, "SELECT id, kind, created_by FROM job WHERE kind IN ('export','import','backup','restore') AND status = 'queued' ORDER BY created_at LIMIT 10")
     for j in jobs:
-        if j["kind"] == "export":
-            await exporter.process_export_job(j["id"])
-        elif j["kind"] == "import":
-            await importer.process_import_job(j["id"])
-        else:
-            from ops.backup import process_backup_job
-            await process_backup_job(j["id"])
+        try:
+            if j["kind"] == "export":
+                await exporter.process_export_job(j["id"], j["created_by"])
+            elif j["kind"] == "import":
+                await importer.process_import_job(j["id"], j["created_by"])
+            elif j["kind"] == "restore":
+                from ops.restore import process_restore_job
+                await process_restore_job(j["id"])
+            else:
+                from ops.backup import process_backup_job
+                await process_backup_job(j["id"])
+        except Exception:  # noqa: BLE001
+            log.exception("job %s (%s) failed", j["id"], j["kind"])
+            async with db.tx("cron") as c:
+                await db.execute(c, "UPDATE job SET status = 'failed', error = 'unexpected error' WHERE id = :j AND status IN ('queued','running')", j=j["id"])
         res[j["kind"]] += 1
     return res
+
+
+async def scheduled_backup(now: datetime | None = None) -> int:
+    """系统设置 backup_schedule = {enabled, time: "HH:MM", retention}：到点（本机时区）且今天还没有定时备份就建一条 backup 任务。"""
+    cfg = await sysconf.get("backup_schedule", None, kind="cron")
+    if not isinstance(cfg, dict) or not cfg.get("enabled"):
+        return 0
+    now = now or datetime.now().astimezone()
+    try:
+        hh, mm = str(cfg.get("time", "03:00")).split(":")
+        due = now.replace(hour=int(hh), minute=int(mm), second=0, microsecond=0)
+    except ValueError:
+        return 0
+    if now < due:
+        return 0
+    async with db.tx("cron") as c:
+        if await db.scalar(c, "SELECT 1 FROM job WHERE kind = 'backup' AND params->'scheduled' IS NOT NULL AND created_at >= :d LIMIT 1", d=due):
+            return 0
+        if await db.scalar(c, "SELECT 1 FROM job WHERE kind = 'backup' AND status IN ('queued','running') LIMIT 1"):
+            return 0
+        await db.execute(c, "INSERT INTO job (id, kind, params) VALUES (:id, 'backup', CAST(:p AS jsonb))", id=uuid.uuid4(), p={"scheduled": True})
+    return 1
+
+
+async def prune_backups() -> int:
+    """备份保留 backup_schedule.retention 天（默认 14）：过期的备份文件和任务一起删。"""
+    cfg = await sysconf.get("backup_schedule", None, kind="cron")
+    days = _pos_int(cfg.get("retention") if isinstance(cfg, dict) else None, 14)
+    async with db.tx("cron") as c:
+        old = await db.rows(c, "SELECT id, result_key FROM job WHERE kind = 'backup' AND status IN ('done','failed') AND created_at < now() - make_interval(days => :d)", d=days)
+        for j in old:
+            if j["result_key"]:
+                storage.delete(j["result_key"])
+            await db.execute(c, "DELETE FROM job WHERE id = :j", j=j["id"])
+    return len(old)
+
+
+def _pos_int(v, default: int) -> int:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return default
+    return n if n >= 1 else default
 
 
 # ---------------- 每小时 ----------------
@@ -207,16 +279,12 @@ async def daily() -> dict:
                          FROM chapter_revision)
             DELETE FROM chapter_revision c USING r WHERE c.chapter_id = r.chapter_id AND c.version = r.version
                AND r.rn > 200 AND NOT (r.dn = 1 AND r.created_at > now() - interval '1 year')""")
-    out["backup_scheduled"] = await schedule_backup()
-    return out
-
-
-async def schedule_backup() -> int:
+    out["backup_pruned"] = await prune_backups()
+    # 审计保留天数（系统设置 audit_retention_days，默认 365，最少 30）
+    days = max(30, _pos_int(await sysconf.get("audit_retention_days", 365, kind="cron"), 365))
     async with db.tx("cron") as c:
-        if await db.scalar(c, "SELECT 1 FROM job WHERE kind = 'backup' AND status IN ('queued','running') LIMIT 1"):
-            return 0
-        await db.execute(c, "INSERT INTO job (id, kind, params) VALUES (:id, 'backup', CAST(:p AS jsonb))", id=uuid.uuid4(), p={"scheduled": True})
-    return 1
+        out["audit_log"] = await db.execute(c, "DELETE FROM audit_log WHERE at < now() - make_interval(days => :d)", d=days)
+    return out
 
 
 # ---------------- 每月 ----------------
@@ -234,13 +302,13 @@ async def monthly() -> dict:
                 await c.execute(text(f'DROP TABLE public."{r["relname"]}"'))
                 dropped.append(r["relname"])
         out["history_dropped"] = dropped
-        out["audit_log"] = await db.execute(c, "DELETE FROM audit_log WHERE at < now() - interval '365 days'")
     return out
 
 
 # ---------------- 调度 ----------------
 async def run_once(all_groups: bool = False) -> dict:
-    out = {"reclaimed": await reclaim_leases(), "purge": await purge_worlds(), "accounts": await delete_accounts(), "jobs": await run_queued_jobs()}
+    out = {"reclaimed": await reclaim_leases(), "purge": await purge_worlds(), "accounts": await delete_accounts(),
+           "backup_scheduled": await scheduled_backup(), "jobs": await run_queued_jobs()}
     if all_groups:
         out["hourly"], out["daily"], out["monthly"] = await hourly(), await daily(), await monthly()
     return out

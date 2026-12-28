@@ -543,8 +543,8 @@ async def commit(c: AsyncConnection, w: uuid.UUID, data: dict, actions: dict[str
                                    ON CONFLICT DO NOTHING""", w=w, e=row["id"], b=book, r=f"[{int(e['anchor'])},{int(e['anchor']) + 1})")
     if conflicts:
         raise ApiError(409, "version_conflict", "有对象在预览之后被修改，整批导入已回滚", {"conflicts": conflicts})
-    if created or merged:      # 只有 owner 能改 world（RLS），editor 导入时这条影响 0 行；词典缓存另按实体数/更新时间失效
-        await db.execute(c, "UPDATE world SET dict_rev = dict_rev + 1 WHERE id = :w", w=w)
+    if created or merged:      # 词典版本 +1
+        await db.execute(c, "SELECT bump_dict_rev(:w)", w=w)      # 定义者函数：editor 也能 +1，且不推高 world.version（G9）
     rel_stats = await _write_relations(c, w, data, resolved) if with_relations else {"created": 0, "skipped": 0, "unresolved": 0}
     return {"created": created, "merged": merged, "skipped": skipped, "relations": rel_stats}
 
@@ -611,30 +611,34 @@ async def _write_relations(c: AsyncConnection, w: uuid.UUID, data: dict, resolve
     return st
 
 
-# ---------- 任务（job kind=import）：解析在请求内同步完成（小文件）或由 cron 完成；状态更新走 novel_cron ----------
+# ---------- 任务（job kind=import）：解析在请求内同步完成（小文件）或由 cron 完成 ----------
+# 状态更新走定义者函数 job_progress()（调用者必须是任务创建者）；Web 进程不用 novel_cron（G7）
 SYNC_LIMIT_BYTES = 5 * 1024 * 1024
 
 
-async def process_import_job(job_id: uuid.UUID) -> str:
+async def _progress(user_id: uuid.UUID, job_id: uuid.UUID, status: str, **kw) -> bool:
+    async with db.tx("app", user_id) as c:
+        return bool(await db.scalar(c, "SELECT job_progress(:j, :s, :k, :z, :e, CAST(:p AS jsonb))", j=job_id, s=status,
+                                    k=kw.get("key"), z=kw.get("size"), e=kw.get("error"), p=kw.get("params")))
+
+
+async def process_import_job(job_id: uuid.UUID, user_id: uuid.UUID) -> str:
     from .. import storage
-    async with db.tx("cron") as cc:
-        job = await db.one(cc, "UPDATE job SET status = 'running' WHERE id = :j AND kind = 'import' AND status = 'queued' RETURNING *", j=job_id)
-    if not job:
+    if not await _progress(user_id, job_id, "running"):
         return "skipped"
+    async with db.tx("app", user_id) as c:
+        job = await db.one(c, "SELECT id, world_id, params FROM job WHERE id = :j", j=job_id)
     w = job["world_id"]
     try:
         raw = storage.get(f"worlds/{w}/imports/{job_id}.src")
         data = parse_upload((job["params"] or {}).get("filename", "upload.md"), raw)
         key = f"worlds/{w}/imports/{job_id}.json"
         size = storage.put(key, json.dumps(data, ensure_ascii=False, default=str).encode())
-        async with db.tx("cron") as cc:
-            await db.execute(cc, """UPDATE job SET status = 'done', result_key = :k, size_bytes = :s, error = NULL,
-                                    params = params || CAST(:p AS jsonb) WHERE id = :j""",
-                             k=key, s=size, p={"format": data["format"], "entities": len(data["entities"]), "relations": len(data["relations"]),
-                                               "unparsed": len(data["unparsed"])}, j=job_id)
+        await _progress(user_id, job_id, "done", key=key, size=size,
+                        params={"format": data["format"], "entities": len(data["entities"]), "relations": len(data["relations"]),
+                                "unparsed": len(data["unparsed"])})
         return "done"
     except Exception as e:  # noqa: BLE001
         msg = e.message if isinstance(e, ApiError) else f"{type(e).__name__}: {e}"
-        async with db.tx("cron") as cc:
-            await db.execute(cc, "UPDATE job SET status = 'failed', error = :e WHERE id = :j", e=msg[:500], j=job_id)
+        await _progress(user_id, job_id, "failed", error=msg[:500])
         return "failed"

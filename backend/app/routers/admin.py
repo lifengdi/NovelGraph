@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import db, sysconf
 from ..config import get_settings
 from ..deps import Principal, admin, client_ip
 from ..errors import ApiError, bad_request, not_found
@@ -43,14 +43,11 @@ async def put_system(body: dict[str, Any], request: Request, p: Principal = Depe
     bad = set(body) - SYSTEM_KEYS
     if bad:
         raise bad_request("未知的系统设置", keys=sorted(bad))
-    # system_setting 对 novel_auth 只读；写入走 novel_cron（维护身份）这条专用连接
-    async with db.tx("cron") as c:
-        for k, v in body.items():
-            await db.execute(c, """INSERT INTO system_setting (key, value, updated_by) VALUES (:k, CAST(:v AS jsonb), :u)
-                                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-                             k=k, v=json.dumps(v, ensure_ascii=False), u=p.user_id)  # 标量也要先转成 JSON 文本
+    # system_setting 对 novel_auth 只读：写入走定义者函数 set_system_setting（校验管理员、白名单键，并写 admin.settings_change 审计）
     async with db.tx("auth", p.user_id) as c:
-        await _audit(c, "settings_change", ",".join(sorted(body)), request)
+        for k, v in body.items():
+            await db.execute(c, "SELECT set_system_setting(:k, CAST(:v AS jsonb))", k=k, v=json.dumps(v, ensure_ascii=False))  # 标量也要先转成 JSON 文本
+    sysconf.invalidate()
     return await get_system(p)
 
 
@@ -145,8 +142,8 @@ async def audit_log(q: str = "", user: str | None = None, action: str | None = N
 
 @router.get("/backups")
 async def backups(p: Principal = Depends(admin)):
-    # 所有管理员的备份任务都要列出来；job 对鉴权连接只能看到自己建的，这里用维护连接只读查询
-    async with db.tx("cron") as c:
+    # 策略 job_admin_read：管理员可读全部 backup/restore 任务
+    async with db.tx("auth", p.user_id) as c:
         return await db.rows(c, """SELECT id, kind, status, size_bytes, error, created_at, result_key, params FROM job
                                    WHERE kind IN ('backup','restore') ORDER BY created_at DESC LIMIT 30""")
 
@@ -172,10 +169,9 @@ async def restore(bid: uuid.UUID, body: RestoreIn, request: Request, p: Principa
         site = await db.scalar(c, "SELECT value #>> '{}' FROM system_setting WHERE key = 'site_name'") or "NovelGraph"
         if body.site_name != site:
             raise bad_request("站点名不对")
-    async with db.tx("cron") as c:
+    async with db.tx("auth", p.user_id) as c:
         if not await db.scalar(c, "SELECT 1 FROM job WHERE id = :id AND kind = 'backup' AND status = 'done'", id=bid):
             raise not_found("备份")
-    async with db.tx("auth", p.user_id) as c:
         jid = uuid.uuid4()
         await db.execute(c, "INSERT INTO job (id, kind, params, created_by) VALUES (:id, 'restore', CAST(:pa AS jsonb), :u)",
                          id=jid, pa={"backup_id": str(bid), "target_db": body.target_db}, u=p.user_id)
@@ -189,7 +185,7 @@ async def info(p: Principal = Depends(admin)):
         ver = await db.scalar(c, "SELECT version()")
         n_users = await db.scalar(c, "SELECT count(*) FROM app_user")
     import platform
-    async with db.tx("cron") as c:  # 设备与库大小对鉴权连接不可见（RLS），用维护连接只读查询
+    async with db.tx("auth", p.user_id) as c:
         db_size = await db.scalar(c, "SELECT pg_database_size(current_database())")
         workers = await db.scalar(c, "SELECT count(*) FROM device_token WHERE revoked_at IS NULL AND last_seen > now() - interval '3 minutes'")
         vec = await db.scalar(c, "SELECT extversion FROM pg_extension WHERE extname = 'vector'")

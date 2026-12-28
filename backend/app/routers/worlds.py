@@ -436,10 +436,7 @@ async def request_purge(w: uuid.UUID, request: Request, c: AsyncConnection = Dep
     await db.execute(c, "INSERT INTO job (id, world_id, kind, params, created_by) VALUES (:id, :w, 'purge_world', CAST(:p AS jsonb), :u)",
                      id=jid, w=w, p={"was_archived": bool(was)}, u=p.user_id)
     await db.execute(c, "UPDATE world SET archived_at = coalesce(archived_at, now()) WHERE id = :w", w=w)
-    others = await db.rows(c, "SELECT user_id FROM world_member WHERE world_id = :w AND role = 'owner' AND user_id <> :u", w=w, u=p.user_id)
-    for o in others:
-        await db.execute(c, "SELECT notify(:u, :w, 'purge_requested', :t, :l)", u=o["user_id"], w=w,
-                         t=f"{p.username} 申请清除世界，24 小时后执行；可在危险操作页取消", l=f"/w/{w}/settings/danger")
+    # 通知由 job_notice 触发器给所有 owner 各发一条（G10：应用层不再重复发）
     await audit(c, "world.delete_request", str(w), request)
     return {"job_id": str(jid), "runs_after": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()}
 

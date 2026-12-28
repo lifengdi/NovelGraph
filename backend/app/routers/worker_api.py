@@ -27,6 +27,7 @@ log = logging.getLogger("novelgraph.worker")
 router = APIRouter(prefix="/worker", tags=["worker"])
 
 ASK_KINDS = ("ask", "search_body")
+SYNC_APPLY_KINDS = ("sync_chapter", "summarize")     # complete 时按世界同步模式自动写入（18.4）
 # 可领取条件（网关推送与补扫也用）：问答只给提问者本人（K15）；其余只给 editor/owner；轮换中的世界不领
 CLAIMABLE = """w.deleted_at IS NULL AND w.rotation IS NULL
      AND ((t.kind IN ('ask','search_body') AND t.created_by = app_uid() AND t.world_id = ANY((SELECT app_user_worlds('viewer'))::uuid[]))
@@ -37,14 +38,23 @@ def _fence_err() -> ApiError:
     return ApiError(409, "lease_lost", "任务已被别人接手、已结束或租约已过期，请放弃")
 
 
+def public_settings(s: dict | None) -> dict:
+    """只带 Worker 需要的非敏感配置：同步模式/阈值、AI 设置（抽取阈值、任务开关与优先级、提示词模板、问答默认范围…）。
+    键名以前端 AI 设置页（frontend/src/views/world/AiSettingsView.vue）实际写入的为准。"""
+    s = s or {}
+    return {"sync": s.get("sync") or {}, "ai": s.get("ai") or {}}
+
+
 # ---------------- 身份与密钥 ----------------
 @router.get("/me")
 async def me(d: Device = Depends(device), c: AsyncConnection = Depends(device_conn)):
     need_scope(d, "tasks")
     u = await db.one(c, "SELECT id, username FROM app_user WHERE id = app_uid()")
-    ws = await db.rows(c, """SELECT w.id, w.name, m.role, w.key_version, w.rotation, w.encrypt_body
+    ws = await db.rows(c, """SELECT w.id, w.name, m.role, w.key_version, w.rotation, w.encrypt_body, w.settings
                                FROM world w JOIN world_member m ON m.world_id = w.id AND m.user_id = app_uid()
                               WHERE w.deleted_at IS NULL ORDER BY w.created_at""")
+    for x in ws:
+        x["settings"] = public_settings(x["settings"])
     return {"user_id": str(d.user_id), "username": u["username"] if u else None, "device_id": str(d.id), "config": d.config,
             "scopes": d.scopes, "worlds": ws}
 
@@ -178,9 +188,12 @@ async def complete(tid: int, body: CompleteIn, d: Device = Depends(device), c: A
     await db.execute(c, "UPDATE ai_suggestion SET status = 'stale' WHERE task_id = :id AND attempt < :a AND status = 'pending'",
                      id=tid, a=body.attempt)
     sync: dict | None = None
-    if body.ok and task["kind"] == "sync_chapter":
+    if body.ok and task["kind"] in SYNC_APPLY_KINDS:
         sp = await c.begin_nested()
         try:
+            if task["kind"] == "summarize":      # 手动提交的摘要任务没有 payload.mode：按世界同步模式决定是否直接写入（只写通过白名单与阈值的摘要）
+                mode = (((await sa.world_settings(c, task["world_id"])).get("sync")) or {}).get("mode", "review")
+                task = {**task, "payload": {**(task["payload"] or {}), "mode": mode}}
             sync = await sa.apply_sync_task(c, task, d.user_id, body.attempt)
             await sp.commit()
         except Exception:  # noqa: BLE001  同步应用失败不能让任务完成回报失败；建议仍是 pending，用户可手动审核
@@ -214,17 +227,23 @@ async def list_chapters(w: uuid.UUID, book: uuid.UUID | None = None, d: Device =
 @router.get("/worlds/{w}/context")
 async def context(w: uuid.UUID, book: uuid.UUID | None = None, max_chapter: int | None = None, d: Device = Depends(device),
                   c: AsyncConnection = Depends(device_conn)):
+    """抽取/同步用上下文：实体名单（含 version，供 base_versions）、本章前人物状态、名单内有效关系（含 version）、地图层、世界设置。"""
     need_scope(d, "tasks")
     s = await db.scalar(c, "SELECT settings FROM world WHERE id = :w AND deleted_at IS NULL", w=w)
     if s is None:
         raise not_found("世界")
+    try:
+        cap = int((s.get("ai") or {}).get("max_entities") or 300)
+    except (TypeError, ValueError):
+        cap = 300
+    cap = max(20, min(cap, 1000))
     ents = await db.rows(c, """
-        SELECT e.id, e.type, e.name, e.aliases,
+        SELECT e.id, e.type, e.name, e.aliases, e.version,
                EXISTS (SELECT 1 FROM appearance a WHERE a.entity_id = e.id AND a.book_id = :b AND a.deleted_at IS NULL) AS in_book
           FROM entity e WHERE e.world_id = :w AND e.deleted_at IS NULL
-         ORDER BY in_book DESC, e.updated_at DESC, e.name LIMIT 300""", w=w, b=book)
+         ORDER BY in_book DESC, e.updated_at DESC, e.name LIMIT :cap""", w=w, b=book, cap=cap)
     ids = [str(e["id"]) for e in ents]
-    states = []
+    states, rels = [], []
     if ids and max_chapter is not None:    # 本章之前每个人物最近一次的状态
         states = await db.rows(c, """
             SELECT DISTINCT ON (st.entity_id) st.entity_id, ch.no AS chapter_no, st.chapter_id, st.attrs
@@ -233,8 +252,41 @@ async def context(w: uuid.UUID, book: uuid.UUID | None = None, max_chapter: int 
                    AND (CAST(:b AS uuid) IS NULL OR ch.book_id = :b)
                    AND st.entity_id IN (SELECT CAST(jsonb_array_elements_text(CAST(:ids AS jsonb)) AS uuid))
              ORDER BY st.entity_id, ch.no DESC""", w=w, b=book, mc=max_chapter, ids=ids)
-    return {"entities": ents, "relation_types": s.get("relation_types") or [], "realm_order": s.get("realm_order") or [],
-            "states": states}
+    if ids:       # 名单内实体之间仍有效的关系：用于去重 new_relation、定位 end_relation
+        rels = await db.rows(c, """
+            SELECT r.id, r.src, r.dst, r.type, r.version, r.book_id, r.chapters FROM relation r
+             WHERE r.world_id = :w AND r.deleted_at IS NULL
+                   AND r.src IN (SELECT CAST(jsonb_array_elements_text(CAST(:ids AS jsonb)) AS uuid))
+                   AND r.dst IN (SELECT CAST(jsonb_array_elements_text(CAST(:ids AS jsonb)) AS uuid))
+                   AND (CAST(:b AS uuid) IS NULL OR r.book_id IS NULL OR r.book_id = :b)
+                   AND (CAST(:mc AS int) IS NULL OR r.chapters IS NULL OR upper_inf(r.chapters) OR upper(r.chapters) > :mc)
+             ORDER BY r.updated_at DESC LIMIT 1000""", w=w, b=book, mc=max_chapter, ids=ids)
+    layer = await db.scalar(c, """SELECT id FROM map_layer WHERE world_id = :w AND deleted_at IS NULL
+                                   ORDER BY (parent_id IS NOT NULL), name LIMIT 1""", w=w)
+    return {"entities": [crud.norm(e) for e in ents], "relation_types": s.get("relation_types") or [],
+            "realm_order": s.get("realm_order") or [], "states": [crud.norm(x) for x in states],
+            "relations": [crud.norm(r) for r in rels], "map_layer_id": str(layer) if layer else None,
+            "settings": public_settings(s)}
+
+
+@router.get("/worlds/{w}/entities")
+async def entities_by_ids(w: uuid.UUID, ids: str = Query("", description="逗号分隔的实体 id，最多 200 个"),
+                          d: Device = Depends(device), c: AsyncConnection = Depends(device_conn)):
+    """实体详情（summary、attrs、aliases、type、tags、version），供 embed_entities / classify / ooc_check / dedup。"""
+    need_scope(d, "tasks")
+    try:
+        want = [str(uuid.UUID(x.strip())) for x in ids.split(",") if x.strip()]
+    except ValueError:
+        raise bad_request("ids 必须是逗号分隔的 UUID") from None
+    if len(want) > 200:
+        raise bad_request("一次最多 200 个实体")
+    if not want:
+        return {"items": []}
+    rows = await db.rows(c, """
+        SELECT e.id, e.type, e.name, e.aliases, e.summary, e.attrs, e.tags, e.version FROM entity e
+         WHERE e.world_id = :w AND e.deleted_at IS NULL
+               AND e.id IN (SELECT CAST(jsonb_array_elements_text(CAST(:ids AS jsonb)) AS uuid))""", w=w, ids=want)
+    return {"items": [crud.norm(r) for r in rows]}
 
 
 class RetrieveIn(BaseModel):

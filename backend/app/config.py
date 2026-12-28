@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     backup_age_recipient: str = ""               # age 公钥；填了就加密备份
     metrics_token: str = ""                      # 非空时 /metrics 接受 Authorization: Bearer <token>
 
+    # 恢复任务（ops.cron）：超级用户连接串（在同实例新建目标库）、age 私钥文件（备份加密时必需）。未配置时恢复任务标 failed
+    restore_superuser_url: str = ""
+    age_identity_file: str = ""
+
     @property
     def master_keys(self) -> list[tuple[int, bytes]]:
         out = []

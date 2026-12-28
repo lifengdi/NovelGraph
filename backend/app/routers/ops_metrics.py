@@ -1,7 +1,7 @@
 """Prometheus 指标（12 节）：任务队列长度（按状态）、待审核建议数、最近 5 分钟登录失败数。
 
 访问控制：管理员会话，或 `Authorization: Bearer <METRICS_TOKEN>`（配置了才可用），或来自本机回环地址的请求（同机 Prometheus / Caddy 内网抓取）。
-读数用 novel_cron（维护身份，跨世界汇总）；只读聚合，不返回任何对象内容。
+读数用 novel_backup（只读维护身份，跨世界汇总；Web 进程不用 novel_cron）；只读聚合，不返回任何对象内容。
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ async def _allowed(request: Request) -> bool:
 async def metrics(request: Request):
     if not await _allowed(request):
         raise ApiError(403, "forbidden", "没有权限读取指标")
-    async with db.tx("cron") as c:
+    async with db.tx("backup") as c:
         q = {r["status"]: r["n"] for r in await db.rows(c, "SELECT status, count(*) AS n FROM ai_task GROUP BY status")}
         jobs = {(r["kind"], r["status"]): r["n"] for r in await db.rows(c, "SELECT kind, status, count(*) AS n FROM job GROUP BY kind, status")}
         pending = await db.scalar(c, "SELECT count(*) FROM ai_suggestion WHERE status = 'pending'")

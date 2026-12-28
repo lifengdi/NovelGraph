@@ -12,7 +12,7 @@ SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000b2', true) \
 -- H1：插入时 created_at、status、结果列由数据库决定
 INSERT INTO job (id, world_id, kind, created_by, created_at, status, result_key, size_bytes, error, expires_at)
 VALUES ('72000000-0000-0000-0000-0000000000f1', :wE, 'export', :b2, '2000-01-01', 'done', 'evil/key.zip', 99, 'e', now() + interval '9 day');
-SELECT t.val('SELECT (created_at = now())::text FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f1''', 'true', 'H1 插入 job 时 created_at 被强制为 now()');
+SELECT t.val('SELECT (created_at >= now())::text FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f1''', 'true', 'H1 插入 job 时 created_at 被强制为当前时间（clock_timestamp，不早于事务开始）');
 SELECT t.val('SELECT status FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f1''', 'queued', 'H1 插入 job 时 status 被强制为 queued');
 SELECT t.val('SELECT (result_key IS NULL AND size_bytes IS NULL AND error IS NULL AND expires_at IS NULL)::text FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f1''', 'true', 'H1 插入 job 时 result_key、size_bytes、error、expires_at 被清空');
 INSERT INTO job (id, world_id, kind, created_by) VALUES ('72000000-0000-0000-0000-0000000000f2', :wE, 'export', :b2);
@@ -35,7 +35,7 @@ BEGIN;
 SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000b1', true) \g /dev/null
 -- H1 + H9：owner 申请清除世界，回填 created_at 无效；同世界第二个排队请求被唯一索引拒绝
 INSERT INTO job (id, world_id, kind, created_by, created_at) VALUES ('72000000-0000-0000-0000-0000000000f3', :wE, 'purge_world', :b1, now() - interval '3 day');
-SELECT t.val('SELECT (created_at = now())::text FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f3''', 'true', 'H1 清除请求回填 created_at 无效（等待期不能绕过）');
+SELECT t.val('SELECT (created_at >= now())::text FROM job WHERE id = ''72000000-0000-0000-0000-0000000000f3''', 'true', 'H1 清除请求回填 created_at 无效（等待期不能绕过）');
 SELECT t.failmsg('INSERT INTO job (id,world_id,kind,created_by) VALUES (gen_random_uuid(),''11000000-0000-0000-0000-00000000000e'',''purge_world'',''00000000-0000-0000-0000-0000000000b1'')', 'job_one_purge', 'H9 同一世界第二个排队清除请求');
 SELECT t.val('WITH u AS (UPDATE job SET status = ''cancelled'' WHERE id = ''72000000-0000-0000-0000-0000000000f3'' RETURNING 1) SELECT count(*)::text FROM u', '1', 'H2 owner 取消清除请求');
 SELECT t.val('WITH x AS (INSERT INTO job (id,world_id,kind,created_by) VALUES (''72000000-0000-0000-0000-0000000000f4'',''11000000-0000-0000-0000-00000000000e'',''purge_world'',''00000000-0000-0000-0000-0000000000b1'') RETURNING 1) SELECT count(*)::text FROM x', '1', 'H9 取消后可以再次申请');

@@ -1,8 +1,9 @@
 """导入导出与任务（8、16.10）。
 
 设计：008 起业务连接（novel_app）只能插入 job 和把 queued 改成 cancelled，不能改 status / result_key。
-所以导入、导出任务的状态更新一律用 db.tx('cron')（novel_cron，维护身份）。权限判断仍在应用层先做（require_role），
-任务在 cron 连接上执行时再核验一次发起人的成员身份（H4）。
+所以导入、导出任务的状态更新一律走定义者函数 job_progress() / job_import_mark()（只授权业务连接，调用者必须是任务创建者，
+合法状态转移，result_key 必须在 worlds/<w>/ 下）。Web 进程不再使用 novel_cron（第 7 轮 G7）。
+任务执行时再核验一次发起人的成员身份（H4）。
 """
 from __future__ import annotations
 
@@ -57,7 +58,7 @@ async def upload_import(w: uuid.UUID, request: Request, file: UploadFile = File(
                          id=jid, w=w, p={"filename": file.filename or "upload.md", "bytes": len(raw)}, u=p.user_id)
     storage.put(f"worlds/{w}/imports/{jid}.src", raw)
     if len(raw) <= importer.SYNC_LIMIT_BYTES:
-        st = await importer.process_import_job(jid)
+        st = await importer.process_import_job(jid, p.user_id)
         if st == "failed":
             err = (await _job(c, jid))["error"]
             raise ApiError(422, "import_failed", err or "解析失败", {"job": str(jid)})
@@ -92,9 +93,8 @@ async def import_commit(w: uuid.UUID, job: uuid.UUID, body: CommitIn, request: R
     j = await _job(c, job, "import", w)
     if j["status"] != "done" or not j["result_key"]:
         raise ApiError(409, "invalid_state", "导入任务还没有解析完成")
-    async with db.tx("cron") as cc:       # 防重复提交：抢到标记的人才能写
-        got = await db.one(cc, """UPDATE job SET params = params || '{"committing": true}'::jsonb
-                                   WHERE id = :j AND status = 'done' AND params->'committing' IS NULL AND params->'committed' IS NULL RETURNING id""", j=job)
+    async with db.tx("app", p.user_id) as cc:       # 防重复提交：抢到标记的人才能写
+        got = await db.scalar(cc, "SELECT job_import_mark(:j, 'claim')", j=job)
     if not got:
         raise ApiError(409, "invalid_state", "这个导入任务已经提交过或正在提交")
     data = json.loads(storage.get(j["result_key"]))
@@ -103,12 +103,11 @@ async def import_commit(w: uuid.UUID, job: uuid.UUID, body: CommitIn, request: R
             res = await importer.commit(c2, w, data, body.actions, body.default, body.book, body.relations)
             await _audit(c2, "import.commit", f"{w}:{job}", request)
     except BaseException:
-        async with db.tx("cron") as cc:
-            await db.execute(cc, "UPDATE job SET params = params - 'committing' WHERE id = :j", j=job)
+        async with db.tx("app", p.user_id) as cc:
+            await db.execute(cc, "SELECT job_import_mark(:j, 'release')", j=job)
         raise
-    async with db.tx("cron") as cc:
-        await db.execute(cc, "UPDATE job SET params = (params - 'committing') || CAST(:r AS jsonb) WHERE id = :j", j=job,
-                         r={"committed": {**res, "by": str(p.user_id)}})
+    async with db.tx("app", p.user_id) as cc:
+        await db.execute(cc, "SELECT job_import_mark(:j, 'finish', CAST(:r AS jsonb))", j=job, r={**res, "by": str(p.user_id)})
     return res
 
 
@@ -132,7 +131,7 @@ async def create_export(w: uuid.UUID, body: ExportIn, request: Request, c: Async
                          id=jid, w=w, p={"format": body.format, "book": str(body.book) if body.book else None}, u=p.user_id)
         await _audit(c2, "export.create", f"{w}:{jid}:{body.format}", request)
     if n <= exporter.SYNC_LIMIT:
-        await exporter.process_export_job(jid)
+        await exporter.process_export_job(jid, p.user_id)
     return _pub(await _job(c, jid))
 
 

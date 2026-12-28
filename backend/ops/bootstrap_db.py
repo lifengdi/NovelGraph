@@ -20,6 +20,20 @@ SQL = Path(__file__).resolve().parent.parent / "sql" / "000_bootstrap_superuser.
 LOGIN_ROLES = ["novel_app", "novel_auth", "novel_migrator", "novel_cron", "novel_backup"]
 
 
+def run_bootstrap(conn: psycopg.Connection) -> bool:
+    """在当前库里执行 3.2 第一步（autocommit 连接）。返回角色是否已存在（已存在时只重跑库级权限、schema 权限、扩展）。"""
+    exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'novel_owner'").fetchone()
+    text = SQL.read_text(encoding="utf-8")
+    if exists:
+        # 角色是集群级的，已存在；库级权限、schema 权限、扩展是库级的，在新库里重跑（恢复到新库时同样需要）
+        keep = [ln for ln in text.splitlines()
+                if not ln.lstrip().upper().startswith(("CREATE ROLE", "ALTER ROLE", "GRANT NOVEL_RO TO"))]
+        conn.execute("\n".join(keep))
+    else:
+        conn.execute(text)
+    return bool(exists)
+
+
 def main() -> int:
     url = os.environ.get("SUPERUSER_DATABASE_URL")
     if not url:
@@ -27,17 +41,7 @@ def main() -> int:
         return 2
     pw = dict(p.split("=", 1) for p in os.environ.get("NG_ROLE_PASSWORDS", "").split(",") if "=" in p)
     with psycopg.connect(url, autocommit=True) as conn:
-        exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'novel_owner'").fetchone()
-        text = SQL.read_text(encoding="utf-8")
-        if exists:
-            # 角色是集群级的，已存在；库级权限、schema 权限、扩展是库级的，在新库里重跑（恢复到新库时同样需要）
-            keep = [ln for ln in text.splitlines()
-                    if not ln.lstrip().upper().startswith(("CREATE ROLE", "ALTER ROLE", "GRANT NOVEL_RO TO"))]
-            conn.execute("\n".join(keep))
-            print("角色已存在，已重跑库级与 schema 权限、扩展")
-        else:
-            conn.execute(text)
-            print("已创建角色与扩展")
+        print("角色已存在，已重跑库级与 schema 权限、扩展" if run_bootstrap(conn) else "已创建角色与扩展")
         for role in LOGIN_ROLES:
             if role in pw:
                 conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pw[role])))

@@ -22,6 +22,7 @@ os.environ.update({
     "DATABASE_URL": f"postgresql+psycopg://novel_app:dev_app@{HOST}/{DBN}",
     "AUTH_DATABASE_URL": f"postgresql+psycopg://novel_auth:dev_auth@{HOST}/{DBN}",
     "CRON_DATABASE_URL": f"postgresql+psycopg://novel_cron:dev_cron@{HOST}/{DBN}",
+    "BACKUP_DATABASE_URL": f"postgresql://novel_backup:dev_backup@{HOST}/{DBN}",
     "SETUP_TOKEN_FILE": tempfile.mkdtemp() + "/setup-token",
     "OBJECT_STORE_DIR": tempfile.mkdtemp(),
     "GLOBAL_RATE_PER_MINUTE": "100000",
