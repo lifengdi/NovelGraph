@@ -1,0 +1,58 @@
+-- 以 novel_app 执行：u1（w1 的所有者）
+\pset tuples_only on
+BEGIN;
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000a1', true);
+INSERT INTO sync_batch (id, world_id, chapter_id, mode, n_changes, created_by) VALUES ('60000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','auto',1,'00000000-0000-0000-0000-0000000000a1');
+SELECT set_config('app.batch_id', '60000000-0000-0000-0000-000000000001', true);
+UPDATE entity SET name = '甲二' WHERE id = '30000000-0000-0000-0000-000000000001';
+SELECT t.val('SELECT version::text FROM entity WHERE id = ''30000000-0000-0000-0000-000000000001''', '2', 'R30 version 自动 +1');
+SELECT t.val('SELECT (updated_at > created_at)::text FROM entity WHERE id = ''30000000-0000-0000-0000-000000000001''', 'true', 'R30 updated_at 自动更新');
+SELECT t.val('SELECT count(*)::text FROM history WHERE batch_id = ''60000000-0000-0000-0000-000000000001''', '1', 'R3 历史带批次号');
+INSERT INTO entity_state (world_id, entity_id, chapter_id, attrs) VALUES ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','{"境界":"炼气"}');
+SELECT t.val('SELECT row_id FROM history WHERE tbl = ''entity_state'' LIMIT 1', '30000000-0000-0000-0000-000000000001|40000000-0000-0000-0000-000000000001', 'R3 无 id 列的表写历史');
+INSERT INTO chapter_revision (world_id, chapter_id, version, body_cipher, body_nonce, key_version) VALUES ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001',1,'X','N',1);
+SELECT t.val('SELECT (after ? ''body_cipher'')::text FROM history WHERE tbl = ''chapter_revision'' LIMIT 1', 'false', 'R3 修订的密文不进历史');
+UPDATE world SET name = 'w1 改名' WHERE id = '10000000-0000-0000-0000-000000000001';
+SELECT t.val('SELECT world_id::text FROM history WHERE tbl = ''world'' LIMIT 1', '10000000-0000-0000-0000-000000000001', 'R3 world 表写历史');
+SELECT t.fail('INSERT INTO relation (id,world_id,src,dst,type) VALUES (gen_random_uuid(),''10000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000009'',''敌对'')', 'R10 关系指向别的世界');
+INSERT INTO relation (id,world_id,book_id,src,dst,type,chapters) VALUES (gen_random_uuid(),'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','师徒','[1,10)');
+SELECT t.fail('INSERT INTO relation (id,world_id,book_id,src,dst,type,chapters) VALUES (gen_random_uuid(),''10000000-0000-0000-0000-000000000001'',''20000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000002'',''师徒'',''[5,20)'')', 'R19 重复关系');
+SELECT t.fail('INSERT INTO relation (id,world_id,book_id,src,dst,type,years) VALUES (gen_random_uuid(),''10000000-0000-0000-0000-000000000001'',''20000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000002'',''30000000-0000-0000-0000-000000000001'',''x'',''[1,5)'')', 'R18 书内关系带年份');
+INSERT INTO relation (id,world_id,book_id,src,dst,type) VALUES (gen_random_uuid(),'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000001','同门');
+SELECT t.val('SELECT count(*)::text FROM graph_neighbors(''10000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000001'',2,''20000000-0000-0000-0000-000000000001'',50,NULL) WHERE depth = 1', '1', 'R18 全书关系（chapters 为空）可见');
+INSERT INTO appearance VALUES ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','[1,10)',NULL);
+SELECT t.fail('INSERT INTO appearance VALUES (''10000000-0000-0000-0000-000000000001'',''30000000-0000-0000-0000-000000000001'',''20000000-0000-0000-0000-000000000001'',''[5,20)'',NULL)', 'R19 出场区间重叠');
+SELECT t.val('SELECT chapter_shift(''20000000-0000-0000-0000-000000000001'', 2, 1)::text', '2', 'R20 插章改号');
+SELECT t.val('SELECT string_agg(no::text, '','' ORDER BY no) FROM chapter', '1,3,4', 'R20 改号结果');
+SELECT t.fail('UPDATE chapter SET body_cipher = ''Y'', key_version = 0 WHERE no = 1', 'R23 旧密钥版本写正文');
+SELECT t.fail('UPDATE user_public_key SET ecdh_pub = ''EVIL''', 'R2 改公钥');
+SELECT t.fail('INSERT INTO world_key (world_id,user_id,key_version,recipient_key_no,ephemeral_pub,wrapped_dek,wrapped_by,wrapper_key_no,wrapper_fingerprint,signature) VALUES (''10000000-0000-0000-0000-000000000001'',''00000000-0000-0000-0000-0000000000a3'',1,1,''e'',''w'',''00000000-0000-0000-0000-0000000000a3'',1,''f'',''sig'')', 'R2 冒充别人包裹密钥');
+SELECT t.fail('INSERT INTO world_member VALUES (''10000000-0000-0000-0000-000000000001'',''00000000-0000-0000-0000-0000000000a2'',''editor'')', 'N18 owner 绕过邀请直接加人');
+SELECT t.fail('DELETE FROM world_member WHERE user_id = ''00000000-0000-0000-0000-0000000000a1'' AND world_id = ''10000000-0000-0000-0000-000000000001''', 'N18 删掉唯一的 owner');
+SELECT t.fail('UPDATE chapter SET body_plain = ''明文'', body_cipher = NULL WHERE no = 1', 'N17 加密世界写明文');
+INSERT INTO chapter_revision (world_id, chapter_id, version, body_cipher, body_nonce, key_version) VALUES ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001',2,'X2','N',1);
+SELECT t.val('WITH u AS (UPDATE chapter_revision SET body_cipher = ''RE'' WHERE version = 1 RETURNING version) SELECT string_agg(version::text,'','') FROM u', '1', 'N6 重加密修订不改主键');
+SELECT set_config('app.batch_id', '99999999-0000-0000-0000-000000000009', true);
+UPDATE entity SET name = '甲三' WHERE id = '30000000-0000-0000-0000-000000000001';
+SELECT t.val('SELECT count(*)::text FROM history WHERE batch_id = ''99999999-0000-0000-0000-000000000009''', '0', 'N19 伪造的批次号不记');
+SELECT set_config('app.batch_id', '', true);
+SELECT t.val('SELECT begin_rotation(''10000000-0000-0000-0000-000000000001'')::text', '2', 'N19 owner 发起轮换');
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000a4', true);
+SELECT set_config('app.rotation', 'on', true);
+SELECT t.fail('UPDATE chapter SET body_cipher = ''EVIL'', key_version = 2 WHERE no = 1', 'N19 轮换中 editor 自设 app.rotation 写正文');
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000a1', true);
+SELECT t.val('WITH u AS (UPDATE chapter SET body_cipher = ''NEW'', key_version = 2 WHERE no = 1 RETURNING 1) SELECT count(*)::text FROM u', '1', 'N19 发起者用新版本写正文');
+SELECT t.fail('SELECT finish_rotation(''10000000-0000-0000-0000-000000000001'')', 'M5 还有旧密钥数据时不许结束轮换');
+SELECT t.fail('UPDATE world SET key_version = 9 WHERE id = ''10000000-0000-0000-0000-000000000001''', 'M5 owner 直接改密钥版本');
+UPDATE chapter SET body_cipher = 'R2', key_version = 2 WHERE world_id = '10000000-0000-0000-0000-000000000001';
+UPDATE chapter_revision SET body_cipher = 'R2', key_version = 2 WHERE world_id = '10000000-0000-0000-0000-000000000001';
+SELECT t.fail('SELECT finish_rotation(''10000000-0000-0000-0000-000000000001'')', 'K7 成员没有新版本密钥时不许结束');
+INSERT INTO world_key (world_id,user_id,key_version,recipient_key_no,ephemeral_pub,wrapped_dek,wrapped_by,wrapper_key_no,wrapper_fingerprint,signature)
+SELECT '10000000-0000-0000-0000-000000000001', u, 2, 1, 'e', 'w', '00000000-0000-0000-0000-0000000000a1', 1, 'f', 's'
+  FROM unnest(ARRAY['00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a3','00000000-0000-0000-0000-0000000000a4']::uuid[]) u;
+SELECT t.val('SELECT finish_rotation(''10000000-0000-0000-0000-000000000001'')::text', '', 'N19 结束轮换');
+SELECT t.val('SELECT key_version::text FROM world WHERE id = ''10000000-0000-0000-0000-000000000001''', '2', 'N19 世界密钥版本变为 2');
+SELECT t.fail('UPDATE chapter SET body_plain = ''LEAK'' WHERE no = 3', 'M2 加密世界只改 body_plain');
+SELECT t.fail('SELECT chapter_shift(''20000000-0000-0000-0000-000000000001'', 1, -5)', 'M15 改号不能小于 1');
+SELECT t.fail('UPDATE world SET encrypt_body = false WHERE id = ''10000000-0000-0000-0000-000000000001''', 'K9 已有正文时切换加密');
+COMMIT;

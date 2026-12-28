@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 HOST = os.environ.get("NG_TEST_PG", "127.0.0.1:55432")
 SUPER = os.environ.get("NG_TEST_SUPER", "postgres:devsuper")
-DBN = "ngtest"
+DBN = os.environ.get("NG_TEST_DB", "ngtest")   # 并行开发时每人用自己的库名
 
 os.environ.update({
     "DATABASE_URL": f"postgresql+psycopg://novel_app:dev_app@{HOST}/{DBN}",

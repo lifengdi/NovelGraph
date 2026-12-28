@@ -1,0 +1,21 @@
+\timing on
+\pset tuples_only on
+BEGIN;
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000a1', true) \g /dev/null
+SELECT dst AS hub FROM relation GROUP BY dst ORDER BY count(*) DESC LIMIT 1 \gset
+\echo 枢纽 1 跳（邻居远多于 200）
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', :'hub', 1, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 枢纽 2 跳
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', :'hub', 2, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 枢纽 3 跳
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', :'hub', 3, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 普通 2 跳
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000004321', 2, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 普通 3 跳
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000004321', 3, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 中度节点 3 跳
+SELECT count(*), bool_or(truncated) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000050', 3, '20000000-0000-0000-0000-000000000003', 900, NULL);
+\echo 稳定性：枢纽 1 跳两次结果相同
+SELECT (SELECT array_agg(node ORDER BY node) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', :'hub', 1, '20000000-0000-0000-0000-000000000003', 900, NULL))
+     = (SELECT array_agg(node ORDER BY node) FROM graph_neighbors('10000000-0000-0000-0000-000000000003', :'hub', 1, '20000000-0000-0000-0000-000000000003', 900, NULL));
+COMMIT;

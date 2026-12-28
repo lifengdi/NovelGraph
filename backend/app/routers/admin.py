@@ -1,6 +1,6 @@
 """系统管理：系统设置、用户管理、审计日志、备份恢复（16.2、16.6、16.8）。只有管理员。
 
-注意：audit() 拒绝 admin. 开头的动作名（那是数据库函数保留的），这里用 sys. 前缀。
+审计走 admin_audit()：数据库校验调用者是管理员，并自动加 admin. 前缀（H5）。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ SYSTEM_KEYS = {"site_name", "allow_register", "session_ttl_hours", "login_lock",
 
 
 async def _audit(c, action: str, target: str | None, request: Request) -> None:
-    await db.execute(c, "SELECT audit(:a, :t, CAST(:ip AS inet))", a=action, t=target, ip=client_ip(request))
+    await db.execute(c, "SELECT admin_audit(:a, :t, CAST(:ip AS inet))", a=action, t=target, ip=client_ip(request))
 
 
 @router.get("/settings")
@@ -47,7 +47,7 @@ async def put_system(body: dict[str, Any], request: Request, p: Principal = Depe
                                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
                              k=k, v=v, u=p.user_id)
     async with db.tx("auth", p.user_id) as c:
-        await _audit(c, "sys.settings_change", ",".join(sorted(body)), request)
+        await _audit(c, "settings_change", ",".join(sorted(body)), request)
     return await get_system(p)
 
 
@@ -74,7 +74,7 @@ async def create_user(body: NewUser, request: Request, p: Principal = Depends(ad
             raise ApiError(409, "duplicate", "用户名已存在")
         await db.execute(c, "INSERT INTO app_user (id, username, password_hash, is_admin) VALUES (:id, :u, :h, :a)",
                          id=uid, u=body.username, h=hash_password(pw), a=body.is_admin)
-        await _audit(c, "sys.user_create", body.username, request)
+        await _audit(c, "user_create", body.username, request)
     return {"id": str(uid), "username": body.username, "temp_password": None if body.password else pw}
 
 
@@ -100,7 +100,7 @@ async def update_user(uid: uuid.UUID, body: UserPatch, request: Request, p: Prin
                 raise not_found("用户")
         if body.disabled:
             await db.execute(c, "DELETE FROM user_session WHERE user_id = :id", id=uid)
-        await _audit(c, "sys.user_update", str(uid), request)
+        await _audit(c, "user_update", str(uid), request)
     return {"ok": True}
 
 
@@ -113,7 +113,7 @@ async def reset_password(uid: uuid.UUID, request: Request, p: Principal = Depend
         if not n:
             raise not_found("用户")
         await db.execute(c, "DELETE FROM user_session WHERE user_id = :id", id=uid)
-        await _audit(c, "sys.user_reset_password", str(uid), request)
+        await _audit(c, "user_reset_password", str(uid), request)
     return {"temp_password": pw}
 
 
@@ -153,7 +153,7 @@ async def backup_now(request: Request, p: Principal = Depends(admin)):
     jid = uuid.uuid4()
     async with db.tx("auth", p.user_id) as c:
         await db.execute(c, "INSERT INTO job (id, kind, created_by) VALUES (:id, 'backup', :u)", id=jid, u=p.user_id)
-        await _audit(c, "sys.backup_request", str(jid), request)
+        await _audit(c, "backup_request", str(jid), request)
     return {"job_id": str(jid)}
 
 
@@ -176,7 +176,7 @@ async def restore(bid: uuid.UUID, body: RestoreIn, request: Request, p: Principa
         jid = uuid.uuid4()
         await db.execute(c, "INSERT INTO job (id, kind, params, created_by) VALUES (:id, 'restore', CAST(:pa AS jsonb), :u)",
                          id=jid, pa={"backup_id": str(bid), "target_db": body.target_db}, u=p.user_id)
-        await _audit(c, "sys.restore_request", f"{bid}->{body.target_db}", request)
+        await _audit(c, "restore_request", f"{bid}->{body.target_db}", request)
     return {"job_id": str(jid)}
 
 
