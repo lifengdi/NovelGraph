@@ -15,3 +15,5 @@ INTERACTIVE_KINDS = {"ask", "search_body"}
 # 批量任务（优先级 ≥ 7）：只在夜间时段跑；内存压力时暂停（连同 embed_*）
 BATCH_KINDS = {"extract_entities", "extract_relations", "classify", "summarize", "soft_conflict", "ooc_check", "dedup"}
 PAUSE_ON_PRESSURE = BATCH_KINDS | {"embed_entities", "embed_body"}
+# 世界 AI 设置「任务」页里有开关的任务类型（前端 TASK_KINDS）
+GATED_KINDS = BATCH_KINDS | {"embed_entities", "embed_body"}

@@ -81,6 +81,7 @@ async def world_keys(w: uuid.UUID, d: Device = Depends(device), c: AsyncConnecti
 # ---------------- 任务 ----------------
 class ClaimIn(BaseModel):
     kinds: list[str] | None = None
+    skip: dict[str, list[uuid.UUID]] = {}      # {任务类型: [世界 id]}：这些世界在 AI 设置里关闭了该类型，不要领
 
 
 @router.post("/tasks/claim")
@@ -95,13 +96,16 @@ async def claim(body: ClaimIn | None = None, d: Device = Depends(device), c: Asy
           SELECT t.id FROM ai_task t JOIN world w ON w.id = t.world_id
            WHERE {CLAIMABLE}
              AND (CAST(:kinds AS jsonb) IS NULL OR t.kind IN (SELECT jsonb_array_elements_text(CAST(:kinds AS jsonb))))
+             AND NOT EXISTS (SELECT 1 FROM jsonb_each(CAST(:skip AS jsonb)) sk
+                              WHERE sk.key = t.kind AND sk.value ? CAST(t.world_id AS text))
              AND (t.status = 'queued' OR (t.status = 'running' AND t.lease_until < now())) AND t.attempts < t.max_attempts
            ORDER BY t.priority, t.created_at FOR UPDATE OF t SKIP LOCKED LIMIT 1)
         UPDATE ai_task t SET status = 'running', worker_id = :me, attempts = t.attempts + 1, error = NULL,
                              lease_until = now() + make_interval(secs => :lease)
           FROM cand WHERE t.id = cand.id
         RETURNING t.id, t.world_id, t.kind, t.payload, t.attempts AS attempt, t.priority""",
-                       kinds=(body.kinds if body and body.kinds else None), me=d.id, lease=lease)
+                       kinds=(body.kinds if body and body.kinds else None),
+                       skip={k: [str(x) for x in v] for k, v in (body.skip if body else {}).items()}, me=d.id, lease=lease)
     return {"task": row}
 
 

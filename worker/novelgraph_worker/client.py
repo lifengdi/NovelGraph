@@ -45,8 +45,10 @@ class ApiClient:
     async def world_keys(self, w: str) -> list[dict]:
         return await self._json("GET", f"/worlds/{w}/keys")
 
-    async def claim(self, kinds: list[str] | None = None) -> dict | None:
-        body = {"kinds": kinds} if kinds is not None else {}
+    async def claim(self, kinds: list[str] | None = None, skip: dict[str, list[str]] | None = None) -> dict | None:
+        body: dict = {"kinds": kinds} if kinds is not None else {}
+        if skip:
+            body["skip"] = skip
         return (await self._json("POST", "/tasks/claim", json=body)).get("task")
 
     async def heartbeat(self, task_id: int, attempt: int) -> None:
@@ -70,6 +72,14 @@ class ApiClient:
     async def chapters(self, w: str, book: str | None = None) -> list[dict]:
         r = await self._json("GET", f"/worlds/{w}/chapters", params={"book": book} if book else None)
         return r["items"] if isinstance(r, dict) else r
+
+    async def entities(self, w: str, ids: list[str]) -> list[dict]:
+        """实体详情（summary、attrs、aliases、type、tags、version）；一次最多 200 个。"""
+        out: list[dict] = []
+        for i in range(0, len(ids), 200):
+            r = await self._json("GET", f"/worlds/{w}/entities", params={"ids": ",".join(ids[i:i + 200])})
+            out += r["items"] if isinstance(r, dict) else r
+        return out
 
     async def context(self, w: str, book: str | None = None, max_chapter: int | None = None) -> dict:
         p = {k: v for k, v in {"book": book, "max_chapter": max_chapter}.items() if v is not None}

@@ -227,3 +227,14 @@ async def test_revoked_device(env, admin):
     r = await env.clients["ed2"].delete(f"/me/devices/{env.dev_id['ed2']}")
     assert r.status_code == 200
     assert (await env.dev["ed2"].get("/worker/me")).status_code == 401
+
+
+async def test_claim_skip_worlds(env):
+    """AI 设置里关闭了某任务类型的世界：Worker 用 skip 告诉服务端不要领。"""
+    tid = add_task(env.w, "classify", env.users["ed"], {"entity_ids": []}, priority=7)
+    d = env.dev["ed"]
+    r = await d.post("/worker/tasks/claim", json={"kinds": ["classify"], "skip": {"classify": [env.w]}})
+    assert r.status_code == 200 and r.json()["task"] is None
+    r = await d.post("/worker/tasks/claim", json={"kinds": ["classify"], "skip": {"classify": [str(uuid.uuid4())], "dedup": [env.w]}})
+    assert r.json()["task"]["id"] == tid
+    sql("UPDATE ai_task SET status = 'cancelled' WHERE id = %s", tid)

@@ -56,11 +56,11 @@ async def summarize(ctx: TaskCtx) -> None:
 
 # ---------------- 取实体资料 ----------------
 async def _entity_infos(ctx: TaskCtx, ids: list[str]) -> list[dict]:
-    """payload.entities 优先，其次 /context 名单（名字、类型、别名，可能含 summary/attrs）。"""
+    """实体详情：payload.entities 优先，缺的向 GET /worlds/{w}/entities?ids= 取（summary、attrs、aliases、type、version）。"""
     have = {e["id"]: e for e in ctx.payload.get("entities") or []}
-    if any(i not in have for i in ids):
-        data = await ctx.api.context(ctx.world_id)
-        for e in data.get("entities") or []:
+    missing = [i for i in ids if i not in have]
+    if missing:
+        for e in await ctx.api.entities(ctx.world_id, missing):
             have.setdefault(e["id"], e)
     return [have[i] for i in ids if i in have]
 
@@ -161,7 +161,7 @@ async def dedup(ctx: TaskCtx) -> None:
             continue
         na, nb = [a["name"], *(a.get("aliases") or [])], [b["name"], *(b.get("aliases") or [])]
         score = max(fuzz.ratio(x, y) for x in na for y in nb)
-        if score < 80 or min(len(x) for x in (a["name"], b["name"])) <= 1:
+        if score < ctx.ai_num("dedup_similarity", 0.85, 0.5, 1) * 100 or min(len(x) for x in (a["name"], b["name"])) <= 1:
             continue
         o = await _ask_json(ctx, DedupVerdict, "你是小说设定整理助手。",
                             f"判断下面两个实体是否同一个（只依据资料）。\n\n<chapter_text>\nA：{sanitize(json.dumps(a, ensure_ascii=False)[:600])}\nB：{sanitize(json.dumps(b, ensure_ascii=False)[:600])}\n</chapter_text>")

@@ -1,4 +1,4 @@
-"""保存章节后自动同步设定（7.7）：只分析 payload.changed_paras 的段落。"""
+"""保存章节后自动同步设定（7.7）：只分析 payload.paras（服务端字段名；兼容旧名 changed_paras）的段落。"""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import crypto
-from .common import SYSTEM_GUARD, NameIndex, TaskCtx, est_tokens, evidence_for, parse_json, rel_type_name
+from .common import NameIndex, TaskCtx, est_tokens, evidence_for, parse_json, rel_type_name, system_prompt
 from .extract import sanitize
 
 log = logging.getLogger("novelgraph.sync")
@@ -51,16 +51,17 @@ async def sync_chapter(ctx: TaskCtx) -> None:
     p = ctx.payload
     ch, text = await ctx.chapter_text(p["chapter_id"])
     paras = crypto.split_paragraphs(text)
-    changed = [i for i in p.get("changed_paras") or [] if 0 <= i < len(paras)]
+    changed = [i for i in (p.get("paras") or p.get("changed_paras") or []) if isinstance(i, int) and 0 <= i < len(paras)]   # 服务端字段名是 paras
     if not changed:
         return
     data = await ctx.api.context(ctx.world_id, book=ch.get("book_id"), max_chapter=ch.get("no"))
-    ents = (data.get("entities") or [])[:300]
+    ents = (data.get("entities") or [])[:int(ctx.ai_num("max_entities", 300, 20, 1000))]
     idx = NameIndex(ents)
     rel_types = [rel_type_name(t) for t in data.get("relation_types") or []]
     states = {s.get("entity_id"): s.get("attrs") or {} for s in data.get("states") or []}
     num_ctx = ctx.cfg.num_ctx_extract
     names = "\n".join(f"{e['name']}|{e.get('type', '')}|{'、'.join(e.get('aliases') or [])}" for e in ents)
+    tpl = ctx.prompt_override("sync_chapter", "extract")
 
     # 按预算把改动段落分组（每组正文 ≤ 1500 字），名单过长时缩短
     groups: list[list[int]] = [[]]
@@ -77,9 +78,11 @@ async def sync_chapter(ctx: TaskCtx) -> None:
         body = "\n\n".join(f"[{i}] {sanitize(paras[i][2])}" for i in g)
         nm = names
         while True:
-            user = (f"已有实体名单（名字|类型|别名）：\n{nm}\n\n关系类型清单：{'、'.join(rel_types)}\n\n任务：{INSTR}\n\n"
-                    f"<chapter_text>\n{body}\n</chapter_text>")
-            msgs = [{"role": "system", "content": "你是小说设定同步助手。" + SYSTEM_GUARD}, {"role": "user", "content": user}]
+            lists = ("" if tpl and "{entities}" in tpl else f"已有实体名单（名字|类型|别名）：\n{nm}\n\n") \
+                + ("" if tpl and "{relation_types}" in tpl else f"关系类型清单：{'、'.join(rel_types)}\n\n")
+            user = f"{lists}任务：{INSTR}\n\n<chapter_text>\n{body}\n</chapter_text>"
+            msgs = [{"role": "system", "content": system_prompt("你是小说设定同步助手。", tpl, nm, "、".join(rel_types))},
+                    {"role": "user", "content": user}]
             if est_tokens(json.dumps(msgs, ensure_ascii=False) + json.dumps(SCHEMA)) <= 0.8 * num_ctx or nm.count("\n") < 20:
                 break
             nm = "\n".join(nm.split("\n")[:max(20, nm.count("\n") // 2)])

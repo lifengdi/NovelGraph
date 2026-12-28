@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, time as dtime
 
 import httpx
 import psutil
 
+from . import crypto
 from .client import ApiClient, ApiError, LeaseLost
 from .pipelines import BATCH_KINDS, HANDLERS, INTERACTIVE_KINDS
 from .pipelines.common import TaskCtx
-from .pipelines.registry import PAUSE_ON_PRESSURE
+from .pipelines.registry import GATED_KINDS, PAUSE_ON_PRESSURE
 
 log = logging.getLogger("novelgraph.runner")
 
@@ -56,6 +58,8 @@ class Runner:
         self.rotating: set[str] = set()
         self.stopped = False
         self.done_ids: list[int] = []
+        self.me_every = 10.0
+        self._me_at = 0.0
 
     @property
     def busy(self) -> bool:
@@ -92,13 +96,59 @@ class Runner:
         if self.current and self.current.handle:
             self.current.handle.cancel()
 
+    # ---------- 世界 AI 设置（world.settings.ai，来自 /worker/me；键名以前端 AI 设置页为准）----------
+    async def refresh_settings(self, force: bool = False) -> None:
+        if not force and time.monotonic() - self._me_at < self.me_every:
+            return
+        self._me_at = time.monotonic()
+        try:
+            me = await self.api.me()
+        except (ApiError, httpx.HTTPError) as e:
+            log.warning("refresh settings failed: %s", e)
+            return
+        for w in me.get("worlds", []):
+            wid = crypto.norm_uuid(w["id"])
+            self.worlds[wid] = {**self.worlds.get(wid, {}), **w}
+
+    def _ais(self) -> list[dict]:
+        return [(w.get("settings") or {}).get("ai") or {} for w in self.worlds.values()]
+
+    def task_enabled(self, world_id: str, kind: str) -> bool:
+        """ai.tasks[kind].on 为 false 即关闭；没配置的默认开启。ask/search_body/sync_chapter/export_full 不受此开关管。"""
+        if kind not in GATED_KINDS:
+            return True
+        ai = (self.worlds.get(world_id, {}).get("settings") or {}).get("ai") or {}
+        return (ai.get("tasks") or {}).get(kind, {}).get("on") is not False
+
+    def night_window(self) -> str:
+        """设备自己的夜间窗口优先；否则取任一世界打开了 night_only 的时段。"""
+        if self.cfg.night_window:
+            return self.cfg.night_window
+        for ai in self._ais():
+            if ai.get("night_only"):
+                return f"{ai.get('night_from') or '00:00'}-{ai.get('night_to') or '07:00'}"
+        return ""
+
+    def pressure_pause(self) -> bool:
+        ais = self._ais()
+        if ais and all(a.get("pause_on_pressure") is False for a in ais):
+            return False
+        return self.mem_fn()
+
+    def skip_worlds(self, kinds: list[str]) -> dict[str, list[str]]:
+        """只在部分世界关闭的任务类型：告诉服务端领取时跳过这些世界。"""
+        out = {k: [w for w in self.worlds if not self.task_enabled(w, k)] for k in kinds}
+        return {k: v for k, v in out.items() if v}
+
     # ---------- 规则 ----------
     def allowed_kinds(self) -> list[str]:
         kinds = set(HANDLERS)
-        if not in_window(parse_window(self.cfg.night_window), self.now_fn()):
+        if not in_window(parse_window(self.night_window()), self.now_fn()):
             kinds -= BATCH_KINDS
-        if self.mem_fn():
+        if self.pressure_pause():
             kinds -= PAUSE_ON_PRESSURE
+        if self.worlds:      # 每个世界都关闭的任务类型不领取（只有部分世界关闭的，领到后在 execute 里拒绝）
+            kinds = {k for k in kinds if any(self.task_enabled(w, k) for w in self.worlds)}
         return sorted(kinds)
 
     def _preempt(self, cur: _Current, why: str) -> None:
@@ -110,10 +160,11 @@ class Runner:
     async def run(self) -> None:
         while not self.stopped:
             self.wake.clear()
+            await self.refresh_settings()
             kinds = self.allowed_kinds()
             task = None
             try:
-                task = await self.api.claim(kinds)
+                task = await self.api.claim(kinds, self.skip_worlds(kinds))
             except (ApiError, httpx.HTTPError) as e:
                 log.warning("claim failed: %s", e)
                 await self._sleep(5)
@@ -144,6 +195,9 @@ class Runner:
         tid, attempt = task["id"], task["attempt"]
         if not handler:
             await self._complete(tid, attempt, False, f"unsupported kind {task['kind']}")
+            return
+        if not self.task_enabled(task["world_id"], task["kind"]):
+            await self._complete(tid, attempt, False, f"task type {task['kind']} is disabled in this world's AI settings")
             return
         ctx = TaskCtx(task=task, cfg=self.cfg, api=self.api, ollama=self.ollama, keys=self.keys, ws=self.ws, vdb=self.vdb,
                       worlds=self.worlds)
@@ -199,6 +253,6 @@ class Runner:
                 return
             except (ApiError, httpx.HTTPError) as e:
                 log.warning("heartbeat error (will retry): %s", e)
-            if t["kind"] in PAUSE_ON_PRESSURE and self.mem_fn():
+            if t["kind"] in PAUSE_ON_PRESSURE and self.pressure_pause():
                 self._preempt(cur, "memory")
                 return

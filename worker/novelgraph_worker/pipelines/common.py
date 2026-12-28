@@ -53,6 +53,27 @@ class TaskCtx:
     def payload(self) -> dict:
         return self.task.get("payload") or {}
 
+    @property
+    def ai(self) -> dict:
+        """世界 AI 设置（world.settings.ai，非敏感部分；来自 /worker/me，由 Runner 定期刷新）。"""
+        return (self.worlds.get(self.world_id, {}).get("settings") or {}).get("ai") or {}
+
+    def ai_num(self, key: str, default: float, lo: float | None = None, hi: float | None = None) -> float:
+        try:
+            v = float(self.ai.get(key, default))
+        except (TypeError, ValueError):
+            v = default
+        if lo is not None:
+            v = max(lo, v)
+        return min(hi, v) if hi is not None else v
+
+    def prompt_override(self, *keys: str) -> str | None:
+        for k in keys:
+            t = (self.ai.get("prompts") or {}).get(k)
+            if isinstance(t, str) and t.strip():
+                return t
+        return None
+
     def key_version(self) -> int:
         kv = self.payload.get("key_version") or self.worlds.get(self.world_id, {}).get("key_version")
         if kv is None:
@@ -76,17 +97,24 @@ class TaskCtx:
 
     def suggestion(self, kind: str, target: dict, *, base_versions: dict | None = None, evidence: dict | None = None,
                    confidence: float = 0.7) -> dict:
+        conf = round(max(0.0, min(1.0, float(confidence))), 3)
         return {"seq": self.next_seq(), "kind": kind, "target": target, "base_versions": base_versions or {},
-                "evidence": evidence or {}, "confidence": round(max(0.0, min(1.0, float(confidence))), 3)}
+                "evidence": self.flag_low(evidence or {}, conf), "confidence": conf}
+
+    def flag_low(self, evidence: dict, conf: float) -> dict:
+        """低于世界「抽取置信度阈值」的建议仍提交（界面里排后、默认不勾选），在 evidence 里标 below_threshold。"""
+        if conf < self.ai_num("extract_threshold", 0.6, 0, 1):
+            return {**evidence, "below_threshold": True}
+        return evidence
 
     def encrypted_suggestion(self, kind: str, target: dict, text: str, **kw) -> dict:
         """seq 先占位，加密 AAD 含 seq，所以必须先取号。"""
         seq = self.next_seq()
         kv = self.key_version()
         enc = crypto.encrypt_suggestion_cipher(self.dek(kv), text, self.id, self.attempt, seq, kv)
-        s = {"seq": seq, "kind": kind, "target": {**target, **enc}, "base_versions": kw.get("base_versions") or {},
-             "evidence": kw.get("evidence") or {}, "confidence": round(max(0.0, min(1.0, float(kw.get("confidence", 0.7)))), 3)}
-        return s
+        conf = round(max(0.0, min(1.0, float(kw.get("confidence", 0.7)))), 3)
+        return {"seq": seq, "kind": kind, "target": {**target, **enc}, "base_versions": kw.get("base_versions") or {},
+                "evidence": self.flag_low(kw.get("evidence") or {}, conf), "confidence": conf}
 
     def summary_suggestion(self, chapter_id: str, text: str, **kw) -> dict:
         """章节摘要：用 chapter.summary 的 AAD 加密，服务端采纳时可以直接写进 chapter.summary_cipher（crypto.md 第 5 节）。"""
@@ -103,6 +131,17 @@ class TaskCtx:
 
 
 # ---------------- 分块 ----------------
+def render_template(tpl: str, entities: str, relation_types: str) -> str:
+    """提示词模板变量：{entities}、{relation_types}（用 replace，不用 format，避免模板里的其他花括号出错）。"""
+    return tpl.replace("{entities}", entities).replace("{relation_types}", relation_types)
+
+
+def system_prompt(base: str, tpl: str | None, entities: str, relation_types: str) -> str:
+    """用户模板覆盖默认的角色说明；防注入的系统指令 SYSTEM_GUARD 永远追加在最后，不可覆盖。"""
+    head = render_template(tpl, entities, relation_types) if tpl else base
+    return head.rstrip() + "\n" + SYSTEM_GUARD
+
+
 def chunk_text(text: str, size: int = CHUNK, overlap: int = OVERLAP) -> list[tuple[int, int]]:
     """返回 [(start, end)] 字符区间：≤size，相邻重叠 overlap；尽量在段落边界收尾。"""
     n = len(text)

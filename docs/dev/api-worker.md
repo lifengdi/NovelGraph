@@ -11,10 +11,10 @@ App 用 `deps.device` 校验令牌、`deps.device_conn` 以设备所属用户身
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/me` | `{user_id, username, device_id, config, scopes, worlds:[{id, name, role, key_version, rotation, encrypt_body, settings:{sync, ai}}]}`。`settings` 只带非敏感的 `world.settings.sync` 与 `world.settings.ai`（见下「世界 AI 设置」），Worker 启动时读一次，之后每 30 秒刷新 |
+| GET | `/me` | `{user_id, username, device_id, config, scopes, worlds:[{id, name, role, key_version, rotation, encrypt_body, settings:{sync, ai}}]}`。`settings` 只带非敏感的 `world.settings.sync` 与 `world.settings.ai`（见下「世界 AI 设置」），Worker 启动时读一次，之后每 10 秒（领任务前）刷新 |
 | GET | `/keypair` | 设备所属用户最新的私钥密文（`private_cipher, private_nonce, kdf_salt, kdf_params, key_no, ecdh_pub, sign_pub`），Worker 本地用口令解开（只在 `login` 时用一次） |
 | GET | `/worlds/{w}/keys` | 同 `GET /worlds/{w}/keys/me`（含包裹者签名公钥） |
-| POST | `/tasks/claim` | body `{kinds?: [...]}`。执行 18.2 领取 SQL（只领设备所属用户可见世界；ask/search_body 只领本人创建的，K15；轮换中的世界不领）。返回 `{task: {id, world_id, kind, payload, attempt, priority} | null}` |
+| POST | `/tasks/claim` | body `{kinds?: [...], skip?: {任务类型: [世界 id]}}`（`skip`：这些世界在 AI 设置里关闭了该类型，不要领）。执行 18.2 领取 SQL（只领设备所属用户可见世界；ask/search_body 只领本人创建的，K15；轮换中的世界不领）。返回 `{task: {id, world_id, kind, payload, attempt, priority} | null}` |
 | POST | `/tasks/{id}/heartbeat` | `{attempt}` → 围栏条件续租 60 秒；失败 409（已被别人接手，Worker 立即放弃）|
 | POST | `/tasks/{id}/yield` | `{attempt}` → 放回队列且不消耗重试次数（问答插队抢占）|
 | POST | `/tasks/{id}/suggestions` | `{attempt, items:[{seq, kind, target, base_versions, evidence, confidence}]}`；围栏 INSERT（18.2）；kind/target 见 DEVPLAN 第 4 节 |

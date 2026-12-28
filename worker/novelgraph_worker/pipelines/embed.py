@@ -22,8 +22,9 @@ def entity_text(e: dict) -> str:
 async def embed_entities(ctx: TaskCtx) -> None:
     ids = ctx.payload.get("entity_ids") or []
     have = {e["id"]: e for e in ctx.payload.get("entities") or []}
-    if any(i not in have for i in ids):
-        for e in (await ctx.api.context(ctx.world_id)).get("entities") or []:
+    missing = [i for i in ids if i not in have]
+    if missing:
+        for e in await ctx.api.entities(ctx.world_id, missing):
             have.setdefault(e["id"], e)
     infos = [have[i] for i in ids if i in have]
     for i in range(0, len(infos), 32):

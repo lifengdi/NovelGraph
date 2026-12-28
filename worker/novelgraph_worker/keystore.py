@@ -2,17 +2,51 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 
 import keyring
+import keyring.errors
 
 from . import crypto
 
 SERVICE = "novelgraph-worker"
 
 
+class FileKeyring:
+    """明文 JSON 文件（0600）：只给联调脚本与无钥匙串的环境用（环境变量 NOVELGRAPH_WORKER_KEYSTORE_FILE），不要在日常使用里开。"""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+
+    def _load(self) -> dict:
+        return json.loads(self.path.read_text("utf-8")) if self.path.exists() else {}
+
+    def _save(self, d: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(d), "utf-8")
+        os.chmod(self.path, 0o600)
+
+    def get_password(self, s, n):
+        return self._load().get(f"{s}/{n}")
+
+    def set_password(self, s, n, v):
+        d = self._load()
+        d[f"{s}/{n}"] = v
+        self._save(d)
+
+    def delete_password(self, s, n):
+        d = self._load()
+        if f"{s}/{n}" not in d:
+            raise keyring.errors.PasswordDeleteError("missing")
+        del d[f"{s}/{n}"]
+        self._save(d)
+
+
 class Keystore:
     def __init__(self, backend=None):
-        self._kr = backend or keyring
+        f = os.environ.get("NOVELGRAPH_WORKER_KEYSTORE_FILE")
+        self._kr = backend or (FileKeyring(f) if f else keyring)
 
     def _get(self, name: str):
         v = self._kr.get_password(SERVICE, name)

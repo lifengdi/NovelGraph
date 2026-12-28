@@ -8,8 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from .common import (SYSTEM_GUARD, NameIndex, TaskCtx, TaskError, chunk_text, est_tokens, evidence_for, paras_in,
-                     parse_json, rel_type_name)
+from .common import (NameIndex, TaskCtx, TaskError, chunk_text, est_tokens, evidence_for, paras_in,
+                     parse_json, rel_type_name, system_prompt, CHUNK, OVERLAP)
 
 log = logging.getLogger("novelgraph.extract")
 MAX_ENTITIES = 300
@@ -49,28 +49,31 @@ def sanitize(chunk: str) -> str:
     return re.sub(r"</?\s*chapter_text\s*>", "［标签已转义］", chunk, flags=re.I)
 
 
-def build_messages(mode: str, ents: list[dict], rel_types: list[str], chunk: str) -> list[dict]:
+def build_messages(mode: str, ents: list[dict], rel_types: list[str], chunk: str, tpl: str | None = None) -> list[dict]:
     names = "\n".join(f"{e['name']}|{e.get('type', '')}|{'、'.join(e.get('aliases') or [])}" for e in ents) or "（无）"
-    user = (f"已有实体名单（名字|类型|别名）：\n{names}\n\n关系类型清单：{'、'.join(rel_types) or '（无）'}\n\n"
-            f"任务：{TASKS[mode]}\n\n<chapter_text>\n{sanitize(chunk)}\n</chapter_text>")
-    return [{"role": "system", "content": "你是小说设定整理助手。" + SYSTEM_GUARD}, {"role": "user", "content": user}]
+    rels = "、".join(rel_types) or "（无）"
+    # 模板里写了 {entities}/{relation_types} 就不再重复附上名单；SYSTEM_GUARD 由 system_prompt 永远追加
+    lists = ("" if tpl and "{entities}" in tpl else f"已有实体名单（名字|类型|别名）：\n{names}\n\n") \
+        + ("" if tpl and "{relation_types}" in tpl else f"关系类型清单：{rels}\n\n")
+    user = f"{lists}任务：{TASKS[mode]}\n\n<chapter_text>\n{sanitize(chunk)}\n</chapter_text>"
+    return [{"role": "system", "content": system_prompt("你是小说设定整理助手。", tpl, names, rels)}, {"role": "user", "content": user}]
 
 
 def fits(msgs: list[dict], num_ctx: int) -> bool:
     return est_tokens(json.dumps(msgs, ensure_ascii=False) + json.dumps(SCHEMA)) <= 0.8 * num_ctx
 
 
-def shrink(mode, ents, rel_types, chunk, num_ctx):
+def shrink(mode, ents, rel_types, chunk, num_ctx, tpl=None):
     """先缩实体名单（本书出场的在前，保留前半），再缩分块（对半拆）；返回 [(ents, chunk)]。"""
     ents = list(ents)
-    while not fits(build_messages(mode, ents, rel_types, chunk), num_ctx) and len(ents) > MIN_ENTITIES:
+    while not fits(build_messages(mode, ents, rel_types, chunk, tpl), num_ctx) and len(ents) > MIN_ENTITIES:
         ents = ents[:max(MIN_ENTITIES, len(ents) // 2)]
-    if fits(build_messages(mode, ents, rel_types, chunk), num_ctx) or len(chunk) <= 200:
+    if fits(build_messages(mode, ents, rel_types, chunk, tpl), num_ctx) or len(chunk) <= 200:
         return [(ents, chunk)]
     mid = len(chunk) // 2
     cut = chunk.rfind("\n", 0, mid + 200)
     mid = cut if cut > mid // 2 else mid
-    return shrink(mode, ents, rel_types, chunk[:mid], num_ctx) + shrink(mode, ents, rel_types, chunk[mid:], num_ctx)
+    return shrink(mode, ents, rel_types, chunk[:mid], num_ctx, tpl) + shrink(mode, ents, rel_types, chunk[mid:], num_ctx, tpl)
 
 
 async def call_model(ctx: TaskCtx, msgs: list[dict], num_ctx: int) -> ExtractOut | None:
@@ -109,13 +112,16 @@ async def extract_pipeline(ctx: TaskCtx, mode: str) -> None:
     p = ctx.payload
     ch, text = await ctx.chapter_text(p["chapter_id"])
     data = await ctx.api.context(ctx.world_id, book=ch.get("book_id"), max_chapter=ch.get("no"))
-    ents = (data.get("entities") or [])[:MAX_ENTITIES]
+    ents = (data.get("entities") or [])[:int(ctx.ai_num("max_entities", MAX_ENTITIES, 20, 1000))]
     rel_types = [rel_type_name(t) for t in data.get("relation_types") or []]
     num_ctx = ctx.cfg.num_ctx_extract
+    tpl = ctx.prompt_override(f"extract_{mode}", "extract")
+    size = int(ctx.ai_num("chunk", CHUNK, 300))
+    overlap = int(ctx.ai_num("overlap", OVERLAP, 0, size // 2))
     outs: list[ExtractOut] = []
-    for s, e in chunk_text(text):
-        for sub_ents, sub in shrink(mode, ents, rel_types, text[s:e], num_ctx):
-            o = await call_model(ctx, build_messages(mode, sub_ents, rel_types, sub), num_ctx)
+    for s, e in chunk_text(text, size, overlap):
+        for sub_ents, sub in shrink(mode, ents, rel_types, text[s:e], num_ctx, tpl):
+            o = await call_model(ctx, build_messages(mode, sub_ents, rel_types, sub, tpl), num_ctx)
             if o:
                 outs.append(o)
     merged = merge(outs)

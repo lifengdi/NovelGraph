@@ -187,6 +187,11 @@ class MockApp:
         self.calls.append(("context", None, dict(r.query_params)))
         return JSONResponse(self.context)
 
+    async def h_entities(self, r: Request):
+        ids = [i for i in r.query_params.get("ids", "").split(",") if i]
+        self.calls.append(("entities", None, {"ids": ids}))
+        return JSONResponse({"items": [e for e in self.context["entities"] if e["id"] in ids]})
+
     async def h_retrieve(self, r: Request):
         b = await r.json()
         self.calls.append(("retrieve", None, b))
@@ -236,7 +241,7 @@ class MockApp:
             R("/tasks/claim", self.h_claim, "POST"), R("/tasks/{tid:int}/heartbeat", self.h_heartbeat, "POST"),
             R("/tasks/{tid:int}/yield", self.h_yield, "POST"), R("/tasks/{tid:int}/suggestions", self.h_suggestions, "POST"),
             R("/tasks/{tid:int}/complete", self.h_complete, "POST"), R("/worlds/{w}/chapters/{cid}", self.h_chapter, "GET"),
-            R("/worlds/{w}/chapters", self.h_chapters, "GET"), R("/worlds/{w}/context", self.h_context, "GET"),
+            R("/worlds/{w}/chapters", self.h_chapters, "GET"), R("/worlds/{w}/context", self.h_context, "GET"), R("/worlds/{w}/entities", self.h_entities, "GET"),
             R("/worlds/{w}/retrieve", self.h_retrieve, "POST"), R("/worlds/{w}/embeddings", self.h_embeddings, "POST"),
             R("/worlds/{w}/export-pack", self.h_pack, "GET"), WebSocketRoute("/worker/ws", self.ws)])
 
