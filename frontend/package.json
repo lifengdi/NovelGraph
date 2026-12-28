@@ -8,7 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "gen:api": "openapi-typescript http://127.0.0.1:8000/api/openapi.json -o src/api/schema.d.ts"
+    "gen:api": "cd ../backend && .venv/bin/python -c \"import json,app.main as m; json.dump(m.app.openapi(), open('../frontend/openapi.json','w'), ensure_ascii=False)\" && cd ../frontend && openapi-typescript openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@antv/g6": "^5.1.1",
