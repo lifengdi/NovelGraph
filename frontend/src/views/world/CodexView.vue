@@ -1,7 +1,103 @@
 <script setup lang="ts">
-import PlaceholderPage from '@/components/PlaceholderPage.vue'
+// 设定本：按类型生成表格（字段为列），可导出 Excel。02 文档 6.1。
+// 导出：POST /worlds/{w}/export {format:'xlsx'} → 任务完成后下载 /jobs/{id}/download（整个世界一个文件，每类一个工作表）。
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
+import { api } from '@/api/client'
+import { useWorldStore } from '@/stores/world'
+import EmptyState from '@/components/EmptyState.vue'
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import type { EntityRow } from '@/components/entity/EntityFormModal.vue'
+import { errText, useSchemaStore } from '@/components/entity/schemaStore'
+
+const route = useRoute()
+const router = useRouter()
+const world = useWorldStore()
+const sch = useSchemaStore()
+const msg = useMessage()
+const w = computed(() => route.params.world as string)
+const type = ref('')
+const rows = ref<EntityRow[]>([])
+const loading = ref(true)
+const exporting = ref(false)
+const bookOnly = ref(false)
+const cols = computed(() => sch.fields(type.value))
+const extraCols = computed(() => [...new Set(rows.value.flatMap((r) => Object.keys(r.attrs)))].filter((k) => !cols.value.some((c) => c.name === k)))
+const fmt = (v: unknown) => (v == null ? '' : Array.isArray(v) ? v.join('、') : typeof v === 'boolean' ? (v ? '是' : '否') : String(v))
+
+async function load() {
+  if (!type.value) return
+  loading.value = true
+  try {
+    const out: EntityRow[] = []
+    for (;;) {
+      const r = await api.get<EntityRow[]>(`/worlds/${w.value}/entities`, { query: { type: type.value, limit: 500, after: out[out.length - 1]?.id } })
+      out.push(...r)
+      if (r.length < 500) break
+    }
+    rows.value = out
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(async () => {
+  await sch.load(w.value)
+  type.value = sch.byName['人物'] ? '人物' : sch.groups[0]?.types[0]?.type_name ?? ''
+})
+watch(type, load)
+
+async function exportXlsx() {
+  exporting.value = true
+  try {
+    let job = await api.post<{ id: string; status: string; error?: string }>(`/worlds/${w.value}/export`, { format: 'xlsx', book: bookOnly.value ? world.bookId : null })
+    for (let i = 0; i < 60 && !['done', 'failed', 'error'].includes(job.status); i++) {
+      await new Promise((r) => setTimeout(r, 1000))
+      job = await api.get(`/jobs/${job.id}`)
+    }
+    if (job.status !== 'done') throw new Error(job.error || '导出失败：' + job.status)
+    const a = document.createElement('a')
+    a.href = `/api/v1/jobs/${job.id}/download`
+    a.click()
+    msg.success('导出完成，开始下载')
+  } catch (e) {
+    msg.error(errText(e))
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 
 <template>
-  <PlaceholderPage title="设定本" />
+  <div>
+    <div class="row" style="margin-bottom: 12px">
+      <h2 style="margin: 0">设定本</h2>
+      <select v-model="type" class="input" style="width: 160px" aria-label="设定类型">
+        <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}（{{ t.n_entities ?? 0 }}）</option></optgroup>
+      </select>
+      <span class="muted small">每个类型一张表，字段是列；点一行打开详情。</span>
+      <span class="row" style="margin-left: auto">
+        <label v-if="world.bookId" class="small"><input v-model="bookOnly" type="checkbox" /> 只导出本书</label>
+        <button v-if="world.canWrite" class="btn pri" :disabled="exporting" @click="exportXlsx">{{ exporting ? '生成中…' : '⬇ 导出 Excel' }}</button>
+      </span>
+    </div>
+    <LoadingSkeleton v-if="loading" :rows="6" />
+    <EmptyState v-else-if="!rows.length" :title="`还没有${type}设定`" />
+    <div v-else class="card" style="overflow: auto; padding: 0">
+      <table>
+        <tr>
+          <th>名称</th><th>别名</th><th v-for="c in cols" :key="c.name">{{ c.name }}</th><th v-for="k in extraCols" :key="k">{{ k }}</th><th>标签</th><th>简介</th>
+        </tr>
+        <tr v-for="r in rows" :key="r.id" class="click" @click="router.push({ name: 'entity-detail', params: { world: w, id: r.id } })">
+          <td><b>{{ r.name }}</b></td>
+          <td>{{ r.aliases.join('、') }}</td>
+          <td v-for="c in cols" :key="c.name" style="min-width: 90px; max-width: 240px">{{ fmt(r.attrs[c.name]) }}</td>
+          <td v-for="k in extraCols" :key="k" style="min-width: 90px; max-width: 240px">{{ fmt(r.attrs[k]) }}</td>
+          <td>{{ r.tags.join('、') }}</td>
+          <td style="min-width: 200px">{{ r.summary }}</td>
+        </tr>
+      </table>
+    </div>
+    <div class="muted small" style="margin-top: 6px">共 {{ rows.length }} 条。</div>
+  </div>
 </template>

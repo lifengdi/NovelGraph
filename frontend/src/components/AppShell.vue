@@ -42,6 +42,8 @@ const NAV: { name: string; icon: string; label: string }[] = [
   { name: 'chapters', icon: '✍', label: '章节' },
   { name: 'foreshadows', icon: '🧵', label: '伏笔看板' },
   { name: 'rules', icon: '⚠', label: '一致性检查' },
+  { name: 'codex', icon: '📑', label: '设定本' },
+  { name: 'compare', icon: '⚖', label: '对比' },
   { name: 'search', icon: '🔎', label: '检索' },
   { name: 'ai', icon: '🤖', label: 'AI 助手' },
   { name: 'ai-settings', icon: '⚙', label: 'AI 设置' },
@@ -184,7 +186,7 @@ const lockText = computed(() => (ring.unlocked ? '🔓 正文已解锁' : '🔒 
             <div v-if="newMenu" class="card" style="position: absolute; right: 0; top: 40px; width: 150px; z-index: 12; padding: 6px">
               <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewBook = true), (newMenu = false))">📘 书</button>
               <button class="btn" style="width: 100%; border: 0; text-align: left" @click="go('chapters')">✍ 章节</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="go('entities')">📇 设定</button>
+              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((newMenu = false), router.push({ name: 'entities', params: { world: worldId }, query: { new: String(Date.now()) } }))">📇 设定</button>
               <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewWorld = true), (newMenu = false))">🌐 世界</button>
             </div>
           </div>
