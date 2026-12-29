@@ -259,11 +259,13 @@ def parse_json(fname: str, raw: bytes) -> tuple[list[dict], list[dict], list[dic
     if not isinstance(d, dict) or not isinstance(d.get("entities"), list):
         raise bad_request("不是 NovelGraph JSON 全量格式（缺少 entities）")
     ents = [_cand_json(e, fname) for e in d["entities"] if isinstance(e, dict) and e.get("name") and e.get("type")]
-    names = {str(e.get("id")): e.get("name") for e in d["entities"] if isinstance(e, dict)}
+    names = {str(e["id"]): e.get("name") for e in d["entities"] if isinstance(e, dict) and e.get("id")}
     books = [{**b, "id": _s(b.get("id")), "name": b.get("name")} for b in d.get("books") or [] if isinstance(b, dict)]
-    bnames = {str(b["id"]): b["name"] for b in books}
-    rels = [_rel_item(r.get("src"), names.get(str(r.get("src"))), {**r, "to_id": r.get("dst"), "to": names.get(str(r.get("dst"))),
-                                                                    "book": bnames.get(str(r.get("book_id")))})
+    bnames = {str(b["id"]): b["name"] for b in books if b.get("id")}
+    # 关系可用 ID（src/dst，全量导出格式）或名字（src_name/dst_name，手写导入包）引用；书可用 book_id 或书名 book
+    rels = [_rel_item(r.get("src"), names.get(str(r.get("src"))) or r.get("src_name"),
+                      {**r, "to_id": r.get("dst"), "to": names.get(str(r.get("dst"))) or r.get("dst_name"),
+                       "book": bnames.get(str(r.get("book_id"))) or r.get("book")})
             for r in d.get("relations") or [] if isinstance(r, dict)]
     rtypes = [r for r in d.get("relation_types") or [] if isinstance(r, dict)]
     return ents, rels, books, rtypes

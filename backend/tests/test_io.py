@@ -301,7 +301,8 @@ async def test_json_package_with_outline_keeps_order(admin):
     }
     pkg["entities"][0]["id"], pkg["entities"][1]["id"] = None, None
     # 关系用名字引用：src/dst 为空时走名字
-    pkg["relations"] = [{"src": None, "dst": None, "type": "宿敌", "chapters": [30, None]}]
+    pkg["relations"] = [{"src_name": "沈砚", "dst_name": "林栖梧", "type": "宿敌", "book": "测试书", "chapters": [30, None]},
+                        {"src_name": "青岚宗", "dst_name": "青石镇", "type": "位于"}]
     pkg["relation_types"] = [{"name": "宿敌", "symmetric": True, "temporal": True, "color": "#aa0000"}, {"name": "师徒"}]
     data = json.dumps(pkg, ensure_ascii=False).encode()
     job = (await upload(admin, w, "pkg.json", data)).json()
@@ -313,6 +314,7 @@ async def test_json_package_with_outline_keeps_order(admin):
     assert (o["books_created"], o["volumes"], o["arcs"], o["chapters"], o["foreshadows"], o["appearances"]) == (1, 2, 1, 2, 1, 2)
     assert o["unresolved_entities"] == 1
     assert r.json()["relation_types_added"] == 1
+    assert r.json()["relations"]["created"] == 2, r.json()["relations"]
     rts = {t["name"]: t for t in (await admin.get(f"/worlds/{w}/relation-types")).json()}
     assert rts["宿敌"]["symmetric"] is True and rts["师徒"]["symmetric"] is False
     lst = (await admin.get(f"/worlds/{w}/entities", params={"limit": 50})).json()
