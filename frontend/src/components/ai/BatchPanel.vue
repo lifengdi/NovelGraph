@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 批量任务：对选中的章节 / 设定提交 AI 任务（POST /ai/tasks），下方是任务队列。
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -87,7 +88,7 @@ async function submit() {
     <div class="card" style="margin-bottom: 14px">
       <h3>提交批量任务 <span class="muted small">任务由你自己的 Worker 领取执行；结果以「建议」的形式回到审核队列</span></h3>
       <div class="row" style="margin-bottom: 8px">
-        <select v-model="kind" class="btn" aria-label="任务类型"><option v-for="k in TASK_KINDS" :key="k" :value="k">{{ TASK_NAME[k] }}（{{ k }}）</option></select>
+        <USelect v-model="kind" inline aria-label="任务类型"><option v-for="k in TASK_KINDS" :key="k" :value="k">{{ TASK_NAME[k] }}（{{ k }}）</option></USelect>
         <span class="small muted">{{ DESC[kind] }}</span>
       </div>
       <div class="grid g2">
@@ -104,7 +105,7 @@ async function submit() {
         </div>
         <div v-if="needs.entity">
           <div class="row small" style="margin-bottom: 4px"><b>设定</b>（{{ selE.size }} / {{ entities.length }}）
-            <select v-model="type" class="btn" aria-label="设定类型"><option value="">全部类型</option><option v-for="t in types" :key="t">{{ t }}</option></select>
+            <USelect v-model="type" inline aria-label="设定类型"><option value="">全部类型</option><option v-for="t in types" :key="t">{{ t }}</option></USelect>
             <button class="btn sm" @click="selE = new Set(shownE.map((e) => e.id))">选当前列表</button><button class="btn sm" @click="selE = new Set()">清空</button></div>
           <div style="max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px">
             <div v-if="!shownE.length" class="muted small">没有设定。</div>

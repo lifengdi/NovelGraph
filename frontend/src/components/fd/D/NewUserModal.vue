@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 import { reactive, ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import { errText } from './util'
 
@@ -29,7 +29,7 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <!-- naive-ui 焦点陷阱只把第一个 div 当弹窗内容，根元素必须是 div，否则输入框拿不到焦点 -->
     <div>
     <form class="card" style="width: 440px" @submit.prevent="submit">
@@ -44,5 +44,5 @@ async function submit() {
       </div>
     </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

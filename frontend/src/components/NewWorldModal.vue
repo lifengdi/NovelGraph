@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 import { reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
 import { useSessionStore } from '@/stores/session'
@@ -47,7 +49,7 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 560px" @submit.prevent="submit">
         <h2>新建世界</h2>
@@ -55,7 +57,7 @@ async function submit() {
         <label class="field"><span>简介</span><textarea v-model="form.description" class="input" style="min-height: 56px" /></label>
         <label class="field">
           <span>题材预设（决定默认启用哪些设定类型）</span>
-          <select v-model="form.genre" class="input"><option>修仙</option><option>武侠</option><option>玄幻</option><option>都市</option><option>科幻</option><option>空白</option></select>
+          <USelect v-model="form.genre"><option>修仙</option><option>武侠</option><option>玄幻</option><option>都市</option><option>科幻</option><option>空白</option></USelect>
         </label>
         <div class="grid g2" style="gap: 0 10px">
           <label class="field"><span>世界历名称</span><input v-model="form.cal" class="input" /></label>
@@ -83,7 +85,7 @@ async function submit() {
         </div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>
 
 <style scoped>

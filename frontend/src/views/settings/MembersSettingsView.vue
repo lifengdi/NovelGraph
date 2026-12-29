@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 世界设置 · 成员与邀请（对照演示页 drawWset 的「成员与邀请」、newInvite、safetyCheck）。
 // 成员：改角色、移除（移除后必须轮换密钥）、等待授权正文时核对安全码再手动授权。
 // 邀请：生成 /invite/<token> 链接（令牌只在生成时返回一次）、撤销、列表。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import type { Role, World } from '@/api/types'
 import { useWorldStore } from '@/stores/world'
@@ -235,17 +237,17 @@ function inviteState(v: Invite): { text: string; cls: string; live: boolean } {
               </td>
               <td>
                 <span v-if="m.role === 'owner'" class="pill p-info">所有者</span>
-                <select
-                  v-else
-                  class="btn"
-                  :value="m.role"
-                  :disabled="!isOwner || roleBusy === m.user_id"
-                  :aria-label="`${m.username} 的角色`"
-                  @change="setRole(m, ($event.target as HTMLSelectElement).value as Role)"
-                >
+                <USelect
+ v-else
+ inline
+ :value="m.role"
+ :disabled="!isOwner || roleBusy === m.user_id"
+ :aria-label="`${m.username} 的角色`"
+ @change="setRole(m, ($event.target as HTMLSelectElement).value as Role)"
+>
                   <option value="editor">编辑</option>
                   <option value="viewer">只读</option>
-                </select>
+                </USelect>
               </td>
               <td>
                 <template v-if="!isOwner && m.user_id !== meId"><span class="muted small">—</span></template>
@@ -292,15 +294,15 @@ function inviteState(v: Invite): { text: string; cls: string; live: boolean } {
       <div v-if="isOwner" class="card" style="margin-top: 12px">
         <h3>邀请</h3>
         <div class="row">
-          <select v-model="invRole" class="btn" aria-label="邀请角色">
+          <USelect v-model="invRole" inline aria-label="邀请角色">
             <option value="editor">编辑</option>
             <option value="viewer">只读</option>
-          </select>
-          <select v-model.number="invDays" class="btn" aria-label="有效期">
+          </USelect>
+          <USelect v-model.number="invDays" inline aria-label="有效期">
             <option :value="1">1 天内有效</option>
             <option :value="7">7 天内有效</option>
             <option :value="30">30 天内有效</option>
-          </select>
+          </USelect>
           <button class="btn sm pri" :disabled="invBusy" data-test="new-invite" @click="newInvite">{{ invBusy ? '生成中…' : '生成邀请链接' }}</button>
         </div>
         <div v-if="justMade && links[justMade]" class="banner" style="margin: 10px 0 0; background: var(--okbg); color: var(--ok)" role="status">
@@ -343,7 +345,7 @@ function inviteState(v: Invite): { text: string; cls: string; live: boolean } {
         @ok="doRemove"
       />
       <ConfirmDialog v-model:show="showRevoke" title="撤销这个邀请？" content="撤销后这个链接立刻失效，还没使用的人打不开它。" ok-text="撤销" danger :loading="revokeBusy" @ok="doRevoke" />
-      <NModal :show="!!afterRemove" :mask-closable="false">
+      <UModal :show="!!afterRemove" :mask-closable="false" @close="afterRemove = null">
         <div class="card" style="width: 460px" role="alertdialog" aria-label="必须轮换密钥">
           <h3>已移除 {{ afterRemove }}</h3>
           <template v-if="encrypted">
@@ -356,7 +358,7 @@ function inviteState(v: Invite): { text: string; cls: string; live: boolean } {
             <button v-if="encrypted" class="btn pri" data-test="go-rotate" @click="toEncryption">去轮换密钥</button>
           </div>
         </div>
-      </NModal>
+      </UModal>
     </template>
   </SettingsFrame>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 正文检索：问题加密后交给 Worker 做向量检索，结果 [{chapter_id, offset, score}] 在浏览器解密，
 // 再取对应章节密文本地解密，截取片段显示。
 import { computed, ref } from 'vue'
@@ -83,7 +84,7 @@ const open = (r: Row) => router.push({ name: 'chapter-editor', params: { world: 
     <div v-if="!dek" class="banner">还没有世界密钥，不能检索正文。</div>
     <div class="row">
       <input v-model="q" class="input" style="flex: 1" placeholder="描述你要找的情节，例如：沈砚第一次画出金刚符" aria-label="检索内容" :disabled="!dek" @keydown.enter="run" />
-      <select v-model="scope" class="btn" aria-label="检索范围"><option value="world">整个世界</option><option value="book">本书</option></select>
+      <USelect v-model="scope" inline aria-label="检索范围"><option value="world">整个世界</option><option value="book">本书</option></USelect>
       <button class="btn pri" :disabled="!dek || !q.trim() || state === 'wait'" @click="run">检索</button>
     </div>
     <div v-if="noDevice" class="banner" style="margin-top: 10px">你的本地 AI 设备未在线，问答需要在你自己的设备上运行。 <button class="btn sm" @click="cancel">取消</button></div>

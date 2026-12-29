@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 个人设置 · 加密（演示页 changeEnc / newRecovery）：改口令只重新包裹私钥；恢复码重生成；更换密钥对（危险）。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { buildKeypairUpload, formatFingerprint, newRecoveryWords, type KeypairRecord } from '@/crypto'
 import { useKeyringStore } from '@/stores/keyring'
@@ -167,7 +168,7 @@ async function rotate() {
       </div>
     </template>
 
-    <NModal v-model:show="showRec" :mask-closable="!recBusy">
+    <UModal v-model:show="showRec" :mask-closable="!recBusy">
       <div>
         <form class="card" style="width: 420px" role="dialog" aria-label="重新生成恢复码" @submit.prevent="newRecovery">
           <h3>重新生成恢复码</h3>
@@ -181,9 +182,9 @@ async function rotate() {
           </div>
         </form>
       </div>
-    </NModal>
+    </UModal>
 
-    <NModal v-model:show="showRot" :mask-closable="!rotBusy">
+    <UModal v-model:show="showRot" :mask-closable="!rotBusy">
       <div>
         <form class="card" style="width: 460px" role="alertdialog" aria-label="更换密钥对" @submit.prevent="rotate">
           <h3 style="color: var(--err)">更换密钥对</h3>
@@ -199,7 +200,7 @@ async function rotate() {
           </div>
         </form>
       </div>
-    </NModal>
+    </UModal>
 
     <CodesModal v-model:show="showWords" title="新的恢复码" hint="抄在纸上，放在安全的地方。忘记加密口令时只有它能救你，关闭后不会再显示。" :codes="words" numbered :cols="4" />
   </MeFrame>

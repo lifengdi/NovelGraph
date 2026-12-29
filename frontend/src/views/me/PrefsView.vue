@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 个人设置 · 偏好（演示页 drawMe"偏好" + savePref）：改动立即生效并写入 /me/settings。
 import { onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -74,18 +75,18 @@ function setTheme(t: UserPrefs['theme']) {
         <div class="row"><input v-model.number="p.line_width" type="range" min="560" max="1200" step="20" data-testid="width" @input="change"> <b>{{ p.line_width }}px</b></div>
         <div>云端自动保存</div>
         <div class="row">
-          <select v-model.number="p.autosave_seconds" class="btn" data-testid="autosave" @change="change">
+          <USelect v-model.number="p.autosave_seconds" inline data-testid="autosave" @change="change">
             <option v-for="s in AUTOSAVE" :key="s" :value="s">每 {{ s / 60 }} 分钟</option>
             <option v-if="!AUTOSAVE.includes(p.autosave_seconds)" :value="p.autosave_seconds">每 {{ p.autosave_seconds }} 秒</option>
-          </select>
+          </USelect>
           <span class="muted small">本机草稿停止输入 2 秒就存</span>
         </div>
         <div>登录后打开</div>
         <div>
-          <select v-model="p.default_page" class="btn" data-testid="home" @change="change">
+          <USelect v-model="p.default_page" inline data-testid="home" @change="change">
             <option v-for="[k, n] in PAGES" :key="k" :value="k">{{ n }}</option>
             <option v-if="!PAGES.some(([k]) => k === p!.default_page)" :value="p.default_page">{{ p.default_page }}</option>
-          </select>
+          </USelect>
         </div>
         <div>快捷键</div>
         <div class="small"><template v-for="([k, n], i) in KEYS" :key="k">{{ i ? ' · ' : '' }}<code>{{ k }}</code> {{ n }}</template></div>

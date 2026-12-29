@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 一致性检查：对照 demo app3.js drawRules()、index.html #p-rules。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -107,9 +108,9 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
           <div class="tabs" style="margin: 0; border: 0">
             <button v-for="(n, k) in ST" :key="k" :class="{ on: status === k }" @click="status = k">{{ n }} {{ counts[k] || '' }}</button>
           </div>
-          <select v-model="sev" class="btn" aria-label="按级别筛选" style="margin-left: auto">
+          <USelect v-model="sev" inline aria-label="按级别筛选" style="margin-left: auto">
             <option value="">全部级别</option><option value="error">错误</option><option value="warn">警告</option><option value="info">提示</option>
-          </select>
+          </USelect>
         </div>
         <EmptyState v-if="!items.length" :title="status === 'open' ? '没有待处理的问题' : '这里没有记录'" :hint="status === 'open' ? '点「全量检查」重新扫描一遍。' : ''" icon="✅" />
         <table v-else>

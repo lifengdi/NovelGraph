@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 对比：同一设定在两个时间点（书:章）的状态并排。GET /worlds/{w}/compare?entity=&a=<book>:<chapter>&b=<book>:<chapter>。
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -65,8 +66,8 @@ const bookName = (id: string) => world.books.find((b) => b.id === id)?.name ?? '
         <div v-for="k in (['a', 'b'] as const)" :key="k" class="field" style="margin: 0">
           <span>时间点 {{ k.toUpperCase() }}</span>
           <div class="row" style="gap: 6px">
-            <select v-model="pt[k].book" class="input" style="width: 140px"><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></select>
-            第 <select v-model.number="pt[k].no" class="input" style="width: 90px"><option v-for="c in chs[pt[k].book] ?? []" :key="c.id" :value="c.no">{{ c.no }}</option></select> 章
+            <USelect v-model="pt[k].book" style="width: 140px"><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect>
+            第 <USelect v-model.number="pt[k].no" style="width: 90px"><option v-for="c in chs[pt[k].book] ?? []" :key="c.id" :value="c.no">{{ c.no }}</option></USelect> 章
           </div>
         </div>
         <button class="btn pri" :disabled="!entity" @click="run">对比</button>

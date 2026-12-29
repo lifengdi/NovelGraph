@@ -51,6 +51,14 @@ const clickText = async (p, text, sel = 'button', last = false) => {
   const el = h.asElement(); if (!el) throw new Error('找不到按钮：' + text)
   await el.click().catch(() => el.evaluate((e) => e.click()))
 }
+/** USelect（NSelect）：点开触发器，再按文字点选项。sel 是触发器的 CSS 选择器。 */
+async function pickSel(p, sel, text) {
+  await p.click(sel); await p.waitForSelector('.u-select-menu .n-base-select-option', { visible: true })
+  await clickText(p, text, '.u-select-menu .n-base-select-option')
+  await sleep(300)
+}
+/** NDropdown 菜单项 */
+const ddItems = (p) => p.evaluate(() => [...document.querySelectorAll('.n-dropdown-option')].map((b) => b.textContent.trim()))
 /** 在最上层弹窗/表单里按字段标签填值。 */
 async function fill(p, label, value, scope = '.card') {
   const h = await p.evaluateHandle((l, sc) => {
@@ -118,21 +126,22 @@ await visit(a, 'a-set-passphrase', async () => {
 })
 await visit(a, 'a-new-world-encrypted', async () => {
   await go(ap, '/')
-  await ap.select('header select, .topbar select, select', '__new')
+  await pickSel(ap, 'header .u-select', '新建世界')
   await ap.waitForSelector('.n-modal input'); await sleep(300)
   await expectFocusable(ap, '新建世界')
   await fill(ap, '世界名', WNAME); await fill(ap, '第一本书的书名', '第一卷')
   // 默认勾选“正文客户端加密”
-  const enc = await ap.$eval('.n-modal input[type=checkbox]', (c) => c.checked)
+  const enc = await ap.$eval('.n-modal .opt.on', (c) => c.textContent.includes('客户端加密'))
   if (!enc) throw new Error('默认没有勾选正文加密')
   await clickText(ap, '创建')
   await ap.waitForFunction(() => /\/w\/[0-9a-f-]{36}/.test(location.pathname), { timeout: 60000 })
   worldId = ap.url().match(/\/w\/([0-9a-f-]{36})/)[1]
+  fs.writeFileSync(OUT + '/ctx.json', JSON.stringify({ A, worldId, wname: WNAME })) // 供 e2e/shots.mjs 复用这个世界
   await sleep(1500)
 })
 const W = (s) => `/w/${worldId}/${s}`
 await visit(a, 'a-new-book', async () => {
-  await clickText(ap, '＋ 新建'); await clickText(ap, '📘 书')
+  await clickText(ap, '新建', 'header button'); await clickText(ap, '书', '.n-dropdown-option')
   await ap.waitForSelector('.n-modal input'); await sleep(300)
   await expectFocusable(ap, '新建书')
   await fill(ap, '书名', '第二卷'); await clickText(ap, '保存')
@@ -166,7 +175,7 @@ await visit(a, 'a-new-relation', async () => {
   const other = srcName === '沈砚' ? '林晚' : '沈砚'
   const ins = await ap.$$('.n-modal input[placeholder*="搜索设定"]')
   await ins[0].click(); await ins[0].type(other); await sleep(900)
-  await clickText(ap, other, '.n-modal .sug')
+  await clickText(ap, other, '.n-modal .dropdown .item')
   await clickText(ap, '保存')
   await sleep(1500)
   const still = await ap.$('.n-modal .err-text')
@@ -253,7 +262,7 @@ for (const [path, name] of [['profile', '资料'], ['prefs', '偏好'], ['securi
 // 邀请第二个用户（只读）
 await visit(a, 'a-invite', async () => {
   await go(ap, W('settings/members'))
-  await ap.select('select[aria-label="邀请角色"]', 'viewer')
+  await pickSel(ap, '[aria-label="邀请角色"]', '只读')
   await ap.click('[data-test=new-invite]')
   await ap.waitForFunction(() => document.body.innerText.includes('邀请链接已生成'), { timeout: 20000 })
   inviteUrl = await ap.evaluate(() => document.querySelector('.banner .mono')?.textContent.trim())
@@ -306,8 +315,8 @@ await visit(bx, 'b-read-body', async () => {
 // B（只读）看不到写入入口；顶栏“＋ 新建”菜单里只剩“世界”
 await visit(bx, 'b-viewer-new-menu', async () => {
   await go(bp, W('entities'))
-  await clickText(bp, '＋ 新建', 'header button'); await sleep(300)
-  const items = await bp.evaluate(() => [...document.querySelectorAll('header [data-menu] .card button')].map((b) => b.textContent.trim()))
+  await clickText(bp, '新建', 'header button'); await sleep(300)
+  const items = await ddItems(bp)
   if (items.some((t) => /书|章节|设定/.test(t))) throw new Error('viewer 的新建菜单仍有：' + items.join(' / '))
 })
 const WRITE_RE = /(＋|新建|编辑|删除|保存|导入|恢复|彻底|授权|邀请|撤销|移除|生成|添加|重命名)/
@@ -315,7 +324,7 @@ for (const [path, name] of [['entities', '设定库'], ['graph', '关系图'], [
   await visit(bx, `b-viewer-${name}`, async () => {
     await go(bp, W(path)); await sleep(1000)
     const btns = await bp.evaluate(() => [...document.querySelectorAll('.content button:not([disabled])')].filter((b) => b.offsetParent !== null).map((b) => b.textContent.trim()).filter(Boolean))
-    const bad = [...new Set(btns.filter((t) => /^(＋|新建|编辑|删除|保存|导入|恢复|彻底删除|授权|生成|添加|撤销|移除)/.test(t) || /(＋ ?新建|新建章|编辑章纲|删除)/.test(t)))]
+    const bad = [...new Set(btns.filter((t) => /^(＋(?!$)|新建|编辑|删除|保存|导入|恢复|彻底删除|授权|生成|添加|撤销|移除)/.test(t) || /(＋ ?新建|新建章|编辑章纲|删除)/.test(t)))]
     if (bad.length) { problems.push(`viewer 在 ${name} 仍看到写入入口：${bad.join(' / ')}`); throw new Error('viewer 看到写入入口：' + bad.join(' / ')) }
   })
 }

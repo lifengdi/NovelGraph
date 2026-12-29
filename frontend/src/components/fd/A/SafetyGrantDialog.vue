@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 授权正文前核对成员的安全码（6.2、16.3；对照演示页 safetyCheck）。
 // 安全码在本机由对方公钥重算；所有者在带外（电话、当面）与对方逐组比对，勾选后才能点"授权正文"。
 import { computed, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import type { World } from '@/api/types'
 import { errText } from '@/components/fd/B/util'
@@ -67,7 +68,7 @@ async function grant() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="!busy">
+  <UModal v-model:show="show" :mask-closable="!busy">
     <div class="card" style="width: 560px" role="dialog" :aria-label="`核对 ${member?.username ?? ''} 的安全码`">
       <template v-if="member">
       <h3>核对 {{ member.username }} 的安全码</h3>
@@ -94,7 +95,7 @@ async function grant() {
       <p class="small muted" style="margin-top: 8px">授权 = 用对方公钥包裹世界密钥（ECDH + AES-KW）并用你的签名私钥签名，上传的只是密文包裹。</p>
       </template>
     </div>
-  </NModal>
+  </UModal>
 </template>
 
 <style scoped>

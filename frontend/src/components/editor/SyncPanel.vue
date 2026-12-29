@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 保存后 AI 同步（7.7、app9.js）：状态徽标、审核弹窗、自动模式结果与整批撤销（R27）。
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
 import { aad, b64d, openText, type Dek } from '@/crypto'
 
@@ -255,7 +256,7 @@ defineExpose({ trigger, loadPending, openReview })
   </span>
 
   <!-- 审核弹窗 -->
-  <NModal v-model:show="showReview">
+  <UModal v-model:show="showReview">
     <div class="card" style="width: min(1000px, 94vw)" role="dialog" aria-label="章节同步待审核">
       <h3>章节同步 · 待审核 <span class="muted small">{{ pending.length }} 条</span></h3>
       <p class="small muted">勾选要写入的变更。高风险（死亡、损毁、跌境、结束或删除关系、合并、改名）默认不勾选，永远需要人工确认。写入后可以整批撤销。</p>
@@ -289,10 +290,10 @@ defineExpose({ trigger, loadPending, openReview })
         <button class="btn" @click="showReview = false">稍后再审</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 
   <!-- 自动模式结果 -->
-  <NModal v-if="auto" v-model:show="showAuto">
+  <UModal v-if="auto" v-model:show="showAuto">
     <div class="card" style="width: min(900px, 94vw)" role="dialog" aria-label="自动同步结果">
       <h3>同步完成</h3>
       <p>
@@ -320,5 +321,5 @@ defineExpose({ trigger, loadPending, openReview })
         <button class="btn" @click="showAuto = false">关闭</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 </template>

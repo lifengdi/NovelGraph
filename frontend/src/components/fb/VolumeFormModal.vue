@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UDrawer from '@/components/ui/UDrawer.vue'
 // 新建 / 编辑卷纲：对照 demo/app8.js editVolume()。章节区间 [from,to)，用 RangeInput（含两端显示）；重叠时后端返回 409 overlap。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ApiError, ConflictError } from '@/api/client'
 import RangeInput from '../RangeInput.vue'
 import { errText } from './util'
@@ -53,22 +54,20 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
-    <div>
-      <form class="card" style="width: 600px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
-        <h2>{{ volume ? '编辑卷纲' : '新建卷' }}</h2>
-        <label class="field"><span>卷名 *</span><input v-model="form.name" class="input" maxlength="200" /></label>
-        <div class="field"><span>章节范围 *（结束章留空 = 至今）</span><RangeInput v-model="range" /></div>
-        <div class="grid g2" style="gap: 0 10px">
-          <label class="field"><span>地图</span><input v-model="form.map" class="input" /></label>
-          <label class="field"><span>主角境界</span><input v-model="form.realm" class="input" /></label>
-          <label class="field"><span>本卷大敌</span><input v-model="form.enemy" class="input" /></label>
-          <label class="field"><span>本卷目标</span><input v-model="form.goal" class="input" /></label>
-        </div>
-        <label class="field"><span>卷末钩子</span><textarea v-model="form.hook" class="input" rows="2" /></label>
-        <div class="err-text">{{ err }}</div>
-        <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-      </form>
-    </div>
-  </NModal>
+  <UDrawer v-model:show="show" :width="640">
+    <template #title>{{ volume ? '编辑卷纲' : '新建卷' }}</template>
+    <form id="f-VolumeFormModal" @submit.prevent="submit">
+      <label class="field"><span>卷名 *</span><input v-model="form.name" class="input" maxlength="200" /></label>
+      <div class="field"><span>章节范围 *（结束章留空 = 至今）</span><RangeInput v-model="range" /></div>
+      <div class="grid g2" style="gap: 0 10px">
+        <label class="field"><span>地图</span><input v-model="form.map" class="input" /></label>
+        <label class="field"><span>主角境界</span><input v-model="form.realm" class="input" /></label>
+        <label class="field"><span>本卷大敌</span><input v-model="form.enemy" class="input" /></label>
+        <label class="field"><span>本卷目标</span><input v-model="form.goal" class="input" /></label>
+      </div>
+      <label class="field"><span>卷末钩子</span><textarea v-model="form.hook" class="input" rows="2" /></label>
+      <div class="err-text">{{ err }}</div>
+    </form>
+    <template #footer><button class="btn pri" type="submit" form="f-VolumeFormModal" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></template>
+  </UDrawer>
 </template>

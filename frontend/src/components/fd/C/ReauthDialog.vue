@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 再验证：改私钥密文、关闭两步验证、注销前再输一次登录密码（已开两步验证时也可以输 6 位码）【N24】。
 import { ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { useSessionStore } from '@/stores/session'
 
 const show = defineModel<boolean>('show', { required: true })
@@ -19,7 +19,7 @@ function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="!loading">
+  <UModal v-model:show="show" :mask-closable="!loading">
     <div>
       <form class="card" style="width: 420px" role="dialog" :aria-label="title" @submit.prevent="submit">
         <h3>{{ title }}</h3>
@@ -33,5 +33,5 @@ function submit() {
         </div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

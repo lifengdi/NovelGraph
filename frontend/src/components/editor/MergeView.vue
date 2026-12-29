@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 合并视图（16.5）：左云端、右本地，按段落对比；每个有差异的段落选"云端"或"本地"，也可整篇保留一边。
 import { computed, ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { diffParagraphs } from './logic'
 
 const props = defineProps<{ show: boolean; cloud: string; mine: string; cloudLabel: string; mineLabel: string; title: string }>()
@@ -21,7 +21,7 @@ const bg = (k: string, side: 'L' | 'R') => (k === 'same' ? '' : k === 'mod' ? 'b
 </script>
 
 <template>
-  <NModal :show="show" :mask-closable="false" @update:show="emit('update:show', $event)">
+  <UModal :show="show" :mask-closable="false" @update:show="emit('update:show', $event)">
     <div class="card" style="width: min(1100px, 94vw)" role="dialog" :aria-label="title">
       <h3>{{ title }} <span class="muted small">{{ nDiff }} 处差异</span></h3>
       <div class="grid g2" style="gap: 8px; margin-bottom: 4px">
@@ -44,5 +44,5 @@ const bg = (k: string, side: 'L' | 'R') => (k === 'same' ? '' : k === 'mod' ? 'b
         <button class="btn pri" @click="emit('choose', 'merged', merged)">按上面的选择合并</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 </template>

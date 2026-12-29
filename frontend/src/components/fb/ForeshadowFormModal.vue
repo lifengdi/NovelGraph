@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 新建 / 编辑伏笔：对照 demo/app5.js newForeshadow()。PUT 带 If-Match；相关设定用 EntityPicker 多选。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import EntityPicker from '../EntityPicker.vue'
 import { errText } from './util'
@@ -64,7 +66,7 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 620px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
         <h2>{{ fs ? '编辑伏笔' : '新建伏笔' }}</h2>
@@ -76,7 +78,7 @@ async function submit() {
             <input v-model="form.category" class="input" list="fs-cats" placeholder="可选，也可自己填" />
             <datalist id="fs-cats"><option v-for="c in CATEGORIES" :key="c" :value="c" /></datalist>
           </label>
-          <label class="field"><span>重要度</span><select v-model="form.importance" class="input"><option>一般</option><option>重要</option><option>核心</option></select></label>
+          <label class="field"><span>重要度</span><USelect v-model="form.importance"><option>一般</option><option>重要</option><option>核心</option></USelect></label>
         </div>
         <label class="field"><span>内容</span><textarea v-model="form.description" class="input" rows="3" /></label>
         <label class="field"><span>怎么埋</span><input v-model="form.plant_note" class="input" /></label>
@@ -91,5 +93,5 @@ async function submit() {
         <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 修订历史（R28）：列表、查看某版（浏览器里解密）、与当前对比、恢复为当前。
 import { ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import type { Dek } from '@/crypto'
 import { openRevision, type Chapter } from './chapterIo'
@@ -52,7 +53,7 @@ function restore() {
 </script>
 
 <template>
-  <NModal :show="show" @update:show="emit('update:show', $event)">
+  <UModal :show="show" @update:show="emit('update:show', $event)">
     <div class="card" style="width: min(980px, 94vw)" role="dialog" aria-label="修订历史">
       <h3>修订历史 <span class="muted small">第 {{ ch.no }} 章 · 共 {{ list.length }} 版</span></h3>
       <div class="split" style="grid-template-columns: 240px 1fr">
@@ -86,5 +87,5 @@ function restore() {
       </div>
       <div class="row" style="justify-content: flex-end; margin-top: 10px"><button class="btn" @click="emit('update:show', false)">关闭</button></div>
     </div>
-  </NModal>
+  </UModal>
 </template>

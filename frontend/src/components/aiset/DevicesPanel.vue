@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 连接与模型：我的设备（令牌只显示一次、吊销即断开）与每台设备的模型配置。对照 demo drawAiSet「连接与模型」。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -143,11 +144,11 @@ async function saveCfg(d: Device) {
         <div class="small muted" style="margin-top: 4px">权限：{{ d.scopes.map((s) => SCOPE_TXT[s] ?? s).join('、') }} · {{ d.config.chat_model ?? '默认模型' }}</div>
         <div v-if="editing === d.id" class="kv" style="align-items: center; margin-top: 10px; grid-template-columns: 90px 1fr">
           <div>对话模型</div>
-          <div><select v-model="form.chat_model" class="btn"><option v-for="m in MODELS" :key="m">{{ m }}</option></select>
+          <div><USelect v-model="form.chat_model" inline><option v-for="m in MODELS" :key="m">{{ m }}</option></USelect>
             <span class="muted small"> 估算内存 {{ GB[form.chat_model ?? ''] ?? 6 }} GB（Q4）+ 向量模型约 1.2 GB</span></div>
           <div>向量模型</div><div><b>bge-m3</b>（1024 维）<span class="muted small">一期固定，不可更换</span></div>
           <div>上下文</div><div><input v-model.number="form.num_ctx" class="btn" type="number" min="2048" step="1024" style="width: 100px" /> token</div>
-          <div>常驻内存</div><div><select v-model="form.keep_alive" class="btn"><option v-for="k in ['0', '5m', '10m', '30m', '-1']" :key="k">{{ k }}</option></select> <span class="muted small">-1 = 一直常驻</span></div>
+          <div>常驻内存</div><div><USelect v-model="form.keep_alive" inline><option v-for="k in ['0', '5m', '10m', '30m', '-1']" :key="k">{{ k }}</option></USelect> <span class="muted small">-1 = 一直常驻</span></div>
           <div>同时加载</div><div><input v-model.number="form.max_loaded" class="btn" type="number" min="1" max="4" style="width: 70px" /> 个模型 <span class="muted small">本机内存紧，建议 1</span></div>
           <div>夜间窗口</div><div><label><input v-model="nightOn" type="checkbox" /> 批量任务只在</label> <input v-model="nightFrom" class="btn" type="time" /> – <input v-model="nightTo" class="btn" type="time" /> 运行</div>
           <div></div><div><button class="btn sm pri" @click="saveCfg(d)">保存配置</button></div>

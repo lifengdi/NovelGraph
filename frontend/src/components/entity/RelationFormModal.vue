@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 新建关系：起点、终点、关系类型、章节区间；对照 demo/app5.js newRelation。区间用 [from, to)，界面按"含两端"显示（RangeInput）。
 import { computed, reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import EntityPicker from '../EntityPicker.vue'
@@ -55,7 +57,7 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 600px" @submit.prevent="submit">
         <h2>新建关系</h2>
@@ -65,7 +67,7 @@ async function submit() {
         </div>
         <label class="field">
           <span>关系类型</span>
-          <select v-model="form.type" class="input"><option v-for="t in sch.relTypes" :key="t.name" :value="t.name">{{ t.name }}{{ t.symmetric ? '（双向）' : '' }}</option></select>
+          <USelect v-model="form.type"><option v-for="t in sch.relTypes" :key="t.name" :value="t.name">{{ t.name }}{{ t.symmetric ? '（双向）' : '' }}</option></USelect>
         </label>
         <div v-if="meta" class="small muted" style="margin: -6px 0 8px">
           {{ meta.symmetric ? '双向关系，起点终点可互换' : '起点 → 终点' }}<template v-if="meta.src_types.length">；起点限 {{ meta.src_types.join('/') }}</template><template v-if="meta.dst_types.length">；终点限 {{ meta.dst_types.join('/') }}</template><template v-if="meta.temporal">；必须填章节区间</template><template v-if="meta.exclusive">；同一时间只能有一个</template>
@@ -76,5 +78,5 @@ async function submit() {
         <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

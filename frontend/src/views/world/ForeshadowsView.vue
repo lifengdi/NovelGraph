@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 伏笔看板：待回收 / 超期 / 已回收；对照 demo/app3.js drawKanban()/showFs()、app5.js newForeshadow()。
 // GET /worlds/{w}/foreshadows/board?book=&chapter=；拖到"已回收" = status paid，拖回"待回收" = status open（If-Match）；超期由 due_chapter < 当前章自动算。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -139,10 +140,10 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
   <div>
     <div class="row" style="margin-bottom: 12px">
       <h2 style="margin: 0">伏笔看板</h2>
-      <select v-model="sel" class="btn" aria-label="选择书">
+      <USelect v-model="sel" inline aria-label="选择书">
         <option value="">全部书</option>
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
-      </select>
+      </USelect>
       <label class="small muted">当前写到第 <input v-model="cur" class="input" type="number" min="0" style="width: 80px; display: inline-block" @change="onCur" /> 章</label>
       <span class="muted small">拖动卡片改状态：拖到「已回收」标记回收，拖回「待回收」撤销；超期由章节自动判断</span>
       <button v-if="world.canWrite" class="btn sm pri" style="margin-left: auto" @click="newFs">＋ 新建伏笔</button>

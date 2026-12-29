@@ -7,6 +7,7 @@ import { useMessage } from 'naive-ui'
 import { api, ApiError, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import { useCan } from '@/composables/useCan'
+import InlineText from '@/components/ui/InlineText.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -176,6 +177,16 @@ async function trash() {
     busy.value = false
   }
 }
+/** 长文本就地保存：PUT /entities/{id}，If-Match = 当前版本；只送改动的字段。 */
+async function saveField(field: 'summary' | 'background' | 'motive' | 'secret', text: string) {
+  if (!e.value) return
+  const t = text.trim()
+  const body: Record<string, unknown> =
+    field === 'background' || field === 'motive' ? { profile: { ...(e.value.profile ?? {}), [field]: t || undefined } } : { [field]: t || null }
+  await api.put(`/worlds/${w.value}/entities/${e.value.id}`, body, { version: e.value.version })
+  msg.success('已保存（版本 +1，旧版本进历史）')
+  await load()
+}
 const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { world: w.value, id: i } })
 </script>
 
@@ -197,7 +208,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
         <button class="btn sm" style="color: var(--err)" @click="showDel = true">删除</button>
       </template>
     </div>
-    <p class="muted">{{ e.summary }}</p>
+    <InlineText style="margin-top: 10px" label="摘要" :model-value="e.summary" :can-edit="canWrite" :min-rows="6" :markdown="false" :save="(t) => saveField('summary', t)" @conflict="load" />
     <div class="tabs" role="tablist">
       <button v-for="t in TABS" :key="t" role="tab" :class="{ on: t === tab }" @click="tab = t">{{ t }}{{ t === '经历' ? ' ' + exps.length : t === '关系' ? ' ' + d.relations.length : '' }}</button>
     </div>
@@ -212,11 +223,10 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
           <div><div v-for="(a, i) in d.appearances" :key="i">《{{ a.book_name }}》{{ chapText(a.chapters) }}<span v-if="a.role_note" class="muted small"> · {{ a.role_note }}</span></div></div>
         </template>
       </div>
-      <h3 style="margin-top: 14px">背景</h3>
-      <p>{{ e.profile?.background || e.summary || '（还没有背景）' }}</p>
+      <InlineText style="margin-top: 14px" label="背景" :model-value="e.profile?.background" :can-edit="canWrite" :save="(t) => saveField('background', t)" @conflict="load" />
       <template v-if="e.profile?.personality?.length"><h3>性格</h3><div><span v-for="x in e.profile.personality" :key="x" class="tag">{{ x }}</span></div></template>
-      <template v-if="e.profile?.motive"><h3 style="margin-top: 10px">动机</h3><p>{{ e.profile.motive }}</p></template>
-      <template v-if="e.secret"><h3>隐藏设定 <span class="pill p-warn">剧透</span></h3><p>{{ e.secret }}</p></template>
+      <InlineText v-if="e.type === '人物' || e.profile?.motive || canWrite" label="动机" :model-value="e.profile?.motive" :can-edit="canWrite" :save="(t) => saveField('motive', t)" @conflict="load" />
+      <InlineText v-if="e.secret || canWrite" label="隐藏设定（剧透）" :model-value="e.secret" :can-edit="canWrite" :save="(t) => saveField('secret', t)" @conflict="load" />
       <p v-if="!e.profile?.background" class="muted small">这个设定还没有详细档案。「经历」「状态演化」可以在上方用「＋ 经历」「＋ 状态变化」补充。</p>
     </template>
 

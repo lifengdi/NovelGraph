@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UDrawer from '@/components/ui/UDrawer.vue'
 // 新建 / 编辑 / 删除分段：对照 demo/app8.js editArc()。区间必须落在所属卷之内。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import RangeInput from '../RangeInput.vue'
 import { errText, rangeText } from './util'
@@ -58,17 +59,15 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
-    <div>
-      <form class="card" style="width: 540px" @submit.prevent="submit">
-        <h2>{{ volumeName }} · {{ arc ? '编辑分段' : '新建分段' }}</h2>
-        <div class="field"><span>章节范围（本卷 {{ rangeText(volumeRange) }}）</span><RangeInput v-model="range" /></div>
-        <label class="field"><span>分段名 *</span><input v-model="form.name" class="input" maxlength="200" /></label>
-        <label class="field"><span>分段概要</span><textarea v-model="form.summary" class="input" rows="3" /></label>
-        <label v-if="arc" class="small" style="display: block; margin-bottom: 8px"><input v-model="delOn" type="checkbox" /> 删除这一段</label>
-        <div class="err-text">{{ err }}</div>
-        <div class="row"><button class="btn pri" type="submit" :disabled="busy">{{ delOn ? '确认删除' : '保存' }}</button><button class="btn" type="button" @click="show = false">取消</button></div>
-      </form>
-    </div>
-  </NModal>
+  <UDrawer v-model:show="show" :width="640">
+    <template #title>{{ volumeName }} · {{ arc ? '编辑分段' : '新建分段' }}</template>
+    <form id="f-ArcFormModal" @submit.prevent="submit">
+      <div class="field"><span>章节范围（本卷 {{ rangeText(volumeRange) }}）</span><RangeInput v-model="range" /></div>
+      <label class="field"><span>分段名 *</span><input v-model="form.name" class="input" maxlength="200" /></label>
+      <label class="field"><span>分段概要</span><textarea v-model="form.summary" class="input" rows="3" /></label>
+      <label v-if="arc" class="small" style="display: block; margin-bottom: 8px"><input v-model="delOn" type="checkbox" /> 删除这一段</label>
+      <div class="err-text">{{ err }}</div>
+    </form>
+    <template #footer><button class="btn pri" type="submit" form="f-ArcFormModal" :disabled="busy">{{ delOn ? '确认删除' : '保存' }}</button><button class="btn" type="button" @click="show = false">取消</button></template>
+  </UDrawer>
 </template>

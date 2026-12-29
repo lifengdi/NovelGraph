@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { NModal } from 'naive-ui'
 import { useUiStore } from '@/stores/ui'
 import { useWorldStore } from '@/stores/world'
 
@@ -30,7 +30,7 @@ function finish() {
 </script>
 
 <template>
-  <NModal :show="step !== null" :mask-closable="false" @esc="finish">
+  <UModal :show="step !== null" :mask-closable="false" @close="finish">
     <div class="card" style="width: 420px" role="dialog" aria-label="新手引导">
       <template v-if="step">
       <div class="small muted">新手引导 {{ (ui.guideStep ?? 0) + 1 }} / {{ STEPS.length }}</div>
@@ -42,5 +42,5 @@ function finish() {
       </div>
       </template>
     </div>
-  </NModal>
+  </UModal>
 </template>

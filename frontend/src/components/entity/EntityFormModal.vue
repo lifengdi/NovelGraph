@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 新建 / 编辑设定：字段由类型的 schema 生成（FormFieldGenerator）；对照 demo/app5.js entityForm。
 import { computed, reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import FormFieldGenerator from '../FormFieldGenerator.vue'
 import { errText, fieldErrors, useSchemaStore } from './schemaStore'
@@ -108,15 +110,15 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 680px; max-height: 86vh; overflow: auto" @submit.prevent="submit">
         <h2>{{ isEdit ? `编辑 · ${entity?.name}` : `新建${form.type}` }}</h2>
         <label v-if="!isEdit" class="field">
           <span>类型</span>
-          <select v-model="form.type" class="input">
+          <USelect v-model="form.type">
             <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option></optgroup>
-          </select>
+          </USelect>
         </label>
         <div v-else class="small muted" style="margin-bottom: 10px">类型：{{ form.type }}（创建后不能改）</div>
         <div class="grid g2" style="gap: 10px">
@@ -143,5 +145,5 @@ async function submit() {
         </div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

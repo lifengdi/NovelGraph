@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 import { ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import { errText } from './util'
 import type { SchemaRow } from './types'
@@ -40,7 +41,7 @@ async function create() {
 </script>
 
 <template>
-  <NModal v-model:show="show">
+  <UModal v-model:show="show">
     <div>
       <form class="card" style="width: 420px" role="dialog" aria-label="新建设定类型" @submit.prevent="create">
         <h3>新建设定类型</h3>
@@ -48,7 +49,7 @@ async function create() {
         <label class="field"><span>分组</span><input v-model="group" class="input" list="fd-groups" placeholder="例如：物品、生灵" /></label>
         <datalist id="fd-groups"><option v-for="g in groups()" :key="g" :value="g" /></datalist>
         <label class="field"><span>继承自（可选）</span>
-          <select v-model="parent" class="input"><option value="">不继承</option><option v-for="t in types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option></select>
+          <USelect v-model="parent"><option value="">不继承</option><option v-for="t in types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option></USelect>
         </label>
         <p class="small muted">新类型会带一个「说明」字段，之后在编辑器里改。</p>
         <p v-if="err" class="err-text" role="alert">{{ err }}</p>
@@ -58,5 +59,5 @@ async function create() {
         </div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

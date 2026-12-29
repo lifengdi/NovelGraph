@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { NTooltip } from 'naive-ui'
+import UIcon from './ui/UIcon.vue'
 import { useNotificationStore } from '@/stores/notifications'
 import type { Notice } from '@/api/types'
 
@@ -29,8 +31,16 @@ async function click(n: Notice) {
 
 <template>
   <div ref="root" style="position: relative">
-    <button class="btn" aria-label="通知" @click="open = !open">🔔 <span v-if="store.unread" class="badge" style="position: static">{{ store.unread }}</span></button>
-    <div v-if="open" class="card" style="position: absolute; right: 0; top: 40px; width: 340px; z-index: 12; padding: 8px; max-height: 60vh; overflow: auto">
+    <NTooltip placement="bottom">
+      <template #trigger>
+        <button class="ibtn" aria-label="通知" @click="open = !open">
+          <UIcon name="bell" :size="18" />
+          <span v-if="store.unread" class="ibtn-badge">{{ store.unread > 99 ? '99+' : store.unread }}</span>
+        </button>
+      </template>
+      {{ store.unread ? `${store.unread} 条未读通知` : '通知' }}
+    </NTooltip>
+    <div v-if="open" class="card" style="position: absolute; right: 0; top: 42px; width: 340px; box-shadow: 0 10px 30px rgba(15, 23, 42, .16); border-radius: 12px; z-index: 12; padding: 8px; max-height: 60vh; overflow: auto">
       <div class="row" style="padding: 4px 6px">
         <b>通知</b>
         <a href="#" class="small" style="margin-left: auto" @click.prevent="store.markRead()">全部已读</a>

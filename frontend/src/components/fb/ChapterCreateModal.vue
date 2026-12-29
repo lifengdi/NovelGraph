@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 新建章节：对照 demo/app5.js newChapter()。no 留空 = 追加到末尾；no 已存在时可勾选"插入到第 N 章之前"（后端 chapter_shift 平移后面的章号）。
 // 409 duplicate 时询问是否改为插入。OutlineView 的"新建章纲"也用它（outlineMode：突出"本章事件"）。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
 import type { Book } from '@/api/types'
 import ConfirmDialog from '../ConfirmDialog.vue'
@@ -51,11 +53,11 @@ async function submit(insert = form.insert) {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 560px" @submit.prevent="submit()">
         <h2>{{ outlineMode ? '新建章纲' : '新建章节' }}</h2>
-        <label class="field"><span>所属书</span><select v-model="form.book" class="input"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
+        <label class="field"><span>所属书</span><USelect v-model="form.book"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect></label>
         <div class="grid g2" style="gap: 0 10px">
           <label class="field"><span>章节号{{ outlineMode ? ' *' : '（留空 = 追加到末尾）' }}</span><input v-model="form.no" class="input" type="number" min="1" /></label>
           <label class="field"><span>章名{{ outlineMode ? '' : ' *' }}</span><input v-model="form.title" class="input" maxlength="200" /></label>
@@ -72,6 +74,6 @@ async function submit(insert = form.insert) {
         <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
       </form>
     </div>
-  </NModal>
+  </UModal>
   <ConfirmDialog v-model:show="askInsert" title="这个章号已经有章节了" :content="`第 ${form.no} 章已存在。要改为插入到它之前吗？原来的第 ${form.no} 章及之后的章节章号会顺延 +1。`" ok-text="改为插入" :loading="busy" @ok="askInsert = false; submit(true)" />
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 关系图：AntV G6 5 d3-force 力导向。对照 demo/app1.js drawGraph()/showNode()、app5.js newRelation()。
 // 数据：POST /graph/neighbors（1/2/3 跳）、GET /graph/overview（全部；超过阈值时按社区聚合成簇节点，点簇展开）、POST /graph/path（最短路径）。
@@ -53,6 +54,27 @@ const pathEdgeIds = computed(() => new Set(pathRes.value?.edges.map((e) => e.id)
 const el = ref<HTMLDivElement>()
 let graph: Graph | null = null
 let seq = 0
+
+// 图内查找：只在当前已显示的节点里匹配名字，命中的保持原样，其余变淡
+const findQ = ref('')
+const findHits = computed(() => {
+  const q = findQ.value.trim().toLowerCase()
+  return q ? nodes.value.filter((n) => n.name.toLowerCase().includes(q)).map((n) => n.id) : []
+})
+function applyFind() {
+  if (!graph) return
+  const hit = new Set(findHits.value)
+  const on = findQ.value.trim() !== ''
+  const st: Record<string, string[]> = {}
+  for (const n of nodes.value) st[n.id] = on && !hit.has(n.id) ? ['dim'] : on ? ['hit'] : []
+  for (const e of edges.value) st[e.id] = on ? ['dim'] : []
+  void graph.setElementState(st as never, false)
+}
+function findFocus() {
+  const id = findHits.value[0]
+  if (id && graph) void graph.focusElement(id, { duration: 300 } as never)
+}
+watch(findQ, applyFind)
 
 // 不切片时仍限定当前书（含全局关系）；切片时再加章节
 const slice = computed<{ book?: string; chapter_no?: number }>(() => (world.bookId ? { book: world.bookId, ...(useSlice.value ? { chapter_no: ch.value } : {}) } : {}))
@@ -152,16 +174,16 @@ function draw() {
       data: { nodes: gn, edges: ge },
       layout,
       behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element', { type: 'hover-activate', degree: 1, inactiveState: 'inactive' }],
-      node: { state: { inactive: { fillOpacity: 0.25, labelFillOpacity: 0.35 }, active: { lineWidth: 3 } } },
-      edge: { state: { inactive: { strokeOpacity: 0.12, labelFillOpacity: 0.2 }, active: { lineWidth: 2.5 } } },
+      node: { state: { dim: { fillOpacity: 0.15, strokeOpacity: 0.2, labelFillOpacity: 0.25, labelBackgroundOpacity: 0.1, shadowBlur: 0 }, hit: { lineWidth: 4, stroke: '#f59e0b', halo: true, haloStroke: '#f59e0b', haloLineWidth: 16, haloStrokeOpacity: 0.3 }, inactive: { fillOpacity: 0.25, labelFillOpacity: 0.35 }, active: { lineWidth: 3 } } },
+      edge: { state: { dim: { strokeOpacity: 0.06, labelFillOpacity: 0.1 }, inactive: { strokeOpacity: 0.12, labelFillOpacity: 0.2 }, active: { lineWidth: 2.5 } } },
     } as never)
     graph.on('node:click', (ev: any) => void onNode(ev.target.id, false))
     graph.on('node:dblclick', (ev: any) => void onNode(ev.target.id, true))
-    void graph.render().then(() => graph?.fitView({ when: 'overflow' } as never))
+    void graph.render().then(() => { graph?.fitView({ when: 'overflow' } as never); applyFind() })
   } else {
     graph.setLayout(layout as never)
     graph.setData({ nodes: gn, edges: ge } as never)
-    void graph.render().then(() => graph?.fitView({ when: 'overflow' } as never))
+    void graph.render().then(() => { graph?.fitView({ when: 'overflow' } as never); applyFind() })
   }
 }
 
@@ -266,7 +288,13 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
     <div class="toolbar">
       <div class="grp">
         <span class="lbl">中心</span>
-        <div style="width: 200px"><EntityPicker :model-value="center" :world-id="w" placeholder="选择中心人物或设定…" @pick="(h) => setCenter(h.id)" @update:model-value="() => {}" /></div>
+        <div style="width: 240px" data-testid="center-search"><EntityPicker :model-value="null" :world-id="w" placeholder="搜索人物或设定，设为中心…" @pick="(h) => setCenter(h.id)" @update:model-value="() => {}" /></div>
+        <span v-if="center && centerName" class="tag" style="margin: 0" title="当前中心">{{ centerName }}</span>
+      </div>
+      <div class="grp">
+        <span class="lbl">查找</span>
+        <input v-model="findQ" class="input" style="width: 180px" data-testid="graph-find" placeholder="在图中查找节点…（回车定位，Esc 清除）" @keydown.enter.prevent="findFocus" @keydown.esc="findQ = ''" />
+        <span v-if="findQ.trim()" class="small muted">{{ findHits.length }} 个匹配</span>
       </div>
       <div class="grp">
         <span class="lbl">范围</span>
@@ -277,7 +305,7 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
       </div>
       <div class="grp">
         <span class="lbl">关系</span>
-        <select v-model="relType" class="input" style="width: 130px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></select>
+        <USelect v-model="relType" style="width: 130px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></USelect>
       </div>
       <div class="grp">
         <span class="lbl">时间</span>

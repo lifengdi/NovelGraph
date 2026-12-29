@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 任务队列（AI 设置与 AI 助手共用）：GET /ai/tasks，取消、重试。有排队或运行中的任务时每 4 秒刷新。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -71,9 +72,9 @@ const when = (s: string) => new Date(s).toLocaleString()
   <div class="card">
     <div class="row" style="margin-bottom: 8px">
       <h3 style="margin: 0">任务队列</h3>
-      <select v-model="status" class="btn" aria-label="按状态筛选" style="margin-left: auto">
+      <USelect v-model="status" inline aria-label="按状态筛选" style="margin-left: auto">
         <option value="">全部状态</option><option value="queued">排队</option><option value="running">运行中</option><option value="done">完成</option><option value="failed">失败</option><option value="dead">已放弃</option><option value="cancelled">已取消</option>
-      </select>
+      </USelect>
       <button class="btn sm" @click="load()">刷新</button>
     </div>
     <div v-if="err" class="banner err">{{ err }}</div>

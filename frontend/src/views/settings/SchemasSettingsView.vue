@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
@@ -152,10 +153,10 @@ async function yamlApplied() {
           <div class="row" style="margin: 10px 0">
             <label class="small muted">分组 <input v-model="draft.group" class="input" style="width: 130px" :disabled="!canWrite" aria-label="分组" /></label>
             <label class="small muted">继承自
-              <select v-model="draft.parent" class="input" style="width: 140px" :disabled="!canWrite" aria-label="父类型">
+              <USelect v-model="draft.parent" style="width: 140px" :disabled="!canWrite" aria-label="父类型">
                 <option value="">不继承</option>
                 <option v-for="t in list.filter((x) => x.type_name !== cur!.type_name)" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option>
-              </select>
+              </USelect>
             </label>
           </div>
           <SchemaFieldEditor v-model="draft.fields" :readonly="!canWrite" :inherited="inheritedNames" @error="msg.warning" />

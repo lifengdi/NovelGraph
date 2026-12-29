@@ -1,0 +1,48 @@
+<script setup lang="ts">
+/**
+ * 右侧宽抽屉：多字段、长文本的编辑区（替代居中小弹窗）。
+ * 标题栏 + × + 可滚动内容 + 底部按钮区（#footer）；Esc 关闭；有未保存输入时关闭前确认；文本框自动增高。
+ */
+import { computed, ref } from 'vue'
+import { NDrawer } from 'naive-ui'
+import UIcon from './UIcon.vue'
+import { useCloseGuard } from './closeGuard'
+
+const props = withDefaults(
+  defineProps<{ show?: boolean; title?: string; width?: number | string; closable?: boolean; dirty?: boolean; dirtyText?: string }>(),
+  { show: false, width: 640, closable: true, dirty: false, dirtyText: '有尚未保存的内容，确定关闭吗？' },
+)
+const emit = defineEmits<{ (e: 'update:show', v: boolean): void; (e: 'close'): void }>()
+const shell = ref<HTMLElement>()
+const w = computed(() => (typeof props.width === 'number' ? props.width : props.width))
+const { requestClose } = useCloseGuard(shell, {
+  show: () => props.show,
+  closable: () => props.closable,
+  dirty: () => props.dirty,
+  dirtyText: () => props.dirtyText,
+  close: () => { emit('update:show', false); emit('close') },
+})
+</script>
+
+<template>
+  <NDrawer :show="show" :width="w" placement="right" :mask-closable="false" :close-on-esc="false" :trap-focus="false" @update:show="(v: boolean) => !v && requestClose()">
+    <div ref="shell" class="u-drawer" role="dialog" aria-modal="true" :aria-label="title">
+      <div class="u-drawer-head">
+        <h2><slot name="title">{{ title }}</slot></h2>
+        <slot name="header-extra" />
+        <button v-if="closable" type="button" class="u-modal-x" style="position: static; margin-left: auto" aria-label="关闭" title="关闭（Esc）" @click="requestClose"><UIcon name="close" :size="16" /></button>
+      </div>
+      <div class="u-drawer-body"><slot /></div>
+      <div v-if="$slots.footer" class="u-drawer-foot"><slot name="footer" /></div>
+    </div>
+  </NDrawer>
+</template>
+
+<style>
+.u-drawer { height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); }
+.u-drawer-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px 22px; border-bottom: 1px solid var(--line); }
+.u-drawer-head h2 { margin: 0; font-size: 17px; }
+.u-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; }
+.u-drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--panel2); }
+.u-drawer textarea.input, .u-modal textarea.input { min-height: 8.5em; font-size: 15px; line-height: 1.8; resize: vertical; }
+</style>

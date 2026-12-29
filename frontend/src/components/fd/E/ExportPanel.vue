@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 导出：云端格式直接生成并下载；含正文的 Markdown / docx / EPUB 提交 export_full 任务给本地 Worker（正文只在本机解密）。
 import { ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -57,7 +58,7 @@ async function local(fmt: string) {
     <h3>导出</h3>
     <div class="row" style="margin-bottom: 8px">
       <label class="small">范围
-        <select v-model="book" class="btn sm" aria-label="导出范围"><option value="">整个世界</option><option v-for="b in world.books" :key="b.id" :value="b.id">仅《{{ b.name }}》</option></select></label>
+        <USelect v-model="book" size="sm" inline aria-label="导出范围"><option value="">整个世界</option><option v-for="b in world.books" :key="b.id" :value="b.id">仅《{{ b.name }}》</option></USelect></label>
     </div>
     <table>
       <thead><tr><th>格式</th><th>在哪生成</th><th></th></tr></thead>

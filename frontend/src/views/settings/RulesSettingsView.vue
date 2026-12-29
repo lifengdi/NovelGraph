@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
@@ -96,9 +97,9 @@ async function runOnly() {
             <td><code>{{ r.template }}</code><br /><span class="small">{{ NAMES[r.template] ?? r.template }}</span></td>
             <td><input v-model="r.enabled" type="checkbox" :disabled="readonly" :aria-label="`启用 ${r.template}`" /></td>
             <td>
-              <select v-model="r.severity" class="btn" :disabled="readonly" :aria-label="`${r.template} 级别`">
+              <USelect v-model="r.severity" inline :disabled="readonly" :aria-label="`${r.template} 级别`">
                 <option v-for="[v, l] in LEVELS" :key="v" :value="v">{{ l }}</option>
-              </select>
+              </USelect>
             </td>
             <td><RuleParams v-model="r.params" :defaults="r.defaults" :disabled="readonly" /></td>
           </tr>

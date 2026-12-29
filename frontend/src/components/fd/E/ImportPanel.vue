@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 导入：上传 → 预览（新增 / 疑似重复 / 字段冲突 …）→ 逐条或批量 create / merge / skip → 提交（一个事务写入，可回滚到历史）。
 import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -166,9 +167,9 @@ async function commit() {
                 <span v-else class="muted">—</span>
               </td>
               <td>
-                <select class="btn sm" :value="act(i)" :aria-label="`处理 ${i.name}`" @change="setAct(i, ($event.target as HTMLSelectElement).value)">
+                <USelect size="sm" inline :value="act(i)" :aria-label="`处理 ${i.name}`" @change="setAct(i, ($event.target as HTMLSelectElement).value)">
                   <option v-for="(n, a) in ACT" :key="a" :value="a" :disabled="(a === 'merge' && !i.existing) || (a === 'create' && !!i.existing && i.status !== 'duplicate' && i.status !== 'new')">{{ n }}</option>
-                </select>
+                </USelect>
               </td>
             </tr>
             <tr v-if="open.has(i.idx)">
@@ -203,7 +204,7 @@ async function commit() {
 
       <div class="row" style="margin-top: 12px">
         <label class="small">出场写入到
-          <select v-model="bookId" class="btn sm"><option value="">（不写出场）</option><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
+          <USelect v-model="bookId" size="sm" inline><option value="">（不写出场）</option><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect></label>
         <label class="small"><input v-model="withRel" type="checkbox" /> 同时导入关系</label>
         <span class="small muted">将新建 {{ tally.create }} · 合并 {{ tally.merge }} · 跳过 {{ tally.skip }}</span>
         <button class="btn pri" style="margin-left: auto" :disabled="busy || !(tally.create + tally.merge)" @click="confirm = true">确认导入</button>

@@ -3,6 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
+import InlineText from '@/components/ui/InlineText.vue'
 import OutlineEncNotice from '@/components/OutlineEncNotice.vue'
 import EntityPicker from '@/components/EntityPicker.vue'
 import { openSummary, b64d } from '@/crypto'
@@ -88,6 +89,24 @@ async function saveCh() {
   } finally {
     busy.value = false
   }
+}
+
+/** 就地保存章纲：沿用原接口与 If-Match，只替换 outline。 */
+async function saveOutline(text: string) {
+  const c = props.ch
+  const row = await api.put<Chapter>(`/worlds/${props.worldId}/chapters/${c.id}`, {
+    title: c.title ?? '', outline: text, hook: c.hook || null, requirements: c.requirements ?? [],
+    target_words: c.target_words ?? null, pov_entity: c.pov_entity,
+  }, { version: c.version })
+  emit('meta', row)
+  msg.success('章纲已保存')
+}
+/** 就地保存总纲里的长文本字段（核心 / 主线）。 */
+async function saveBookField(field: 'core' | 'main_line', text: string) {
+  const b = book.value!
+  await api.put(`/worlds/${props.worldId}/books/${b.id}`, { core: b.core ?? '', theme: b.theme ?? '', main_line: b.main_line ?? '', sub_lines: b.sub_lines ?? [], writing_rules: b.writing_rules ?? [], [field]: text }, { version: b.version })
+  await loadAll()
+  msg.success('总纲已保存')
 }
 
 // ---- 本卷 ----
@@ -242,8 +261,7 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
     <div v-if="tab === '本章'">
       <div class="small muted">{{ vol ? `第${vol.seq}卷《${vol.name}》` : '（本章不在任何卷里）' }}{{ arc ? ` · 第 ${arc.chapters[0]}–${arc.chapters[1] ?? '…'} 章「${arc.name}」` : '' }}</div>
       <template v-if="editing !== 'ch'">
-        <h3 style="margin-top: 8px">章纲</h3>
-        <p class="small" style="white-space: pre-wrap">{{ ch.outline || '（还没有章纲）' }}</p>
+        <InlineText label="章纲" :model-value="ch.outline" :can-edit="canWrite" :save="saveOutline" :markdown="false" style="margin-top: 8px" />
         <template v-if="ch.hook"><h3>章末钩子</h3><p class="small">{{ ch.hook }}</p></template>
         <template v-if="ch.requirements?.length"><h3>写作要求</h3><div class="small"><div v-for="(r, i) in ch.requirements" :key="i">· {{ r }}</div></div></template>
         <div class="kv small" style="margin-top: 6px">
@@ -266,7 +284,7 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
       <form v-else @submit.prevent="saveCh">
         <OutlineEncNotice />
         <label class="field"><span>标题</span><input v-model="f1.title" class="input" /></label>
-        <label class="field"><span>本章事件（章纲）</span><textarea v-model="f1.outline" class="input" rows="3" /></label>
+        <label class="field"><span>本章事件（章纲）</span><textarea v-model="f1.outline" class="input" rows="6" /></label>
         <label class="field"><span>章末钩子</span><input v-model="f1.hook" class="input" /></label>
         <label class="field"><span>写作要求（每行一条）</span><textarea v-model="f1.req" class="input" rows="3" /></label>
         <label class="field"><span>视角人物</span><EntityPicker v-model="f1.pov" :world-id="worldId" type="人物" @pick="(h) => idName.set(h.id, h.name)" /></label>
@@ -304,9 +322,9 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
     <div v-if="tab === '总纲'">
       <div v-if="!book" class="muted small">没有读到本书的大纲。</div>
       <template v-else-if="editing !== 'book'">
-        <h3>一句话核心</h3><p class="small">{{ book.core || '—' }}</p>
+        <InlineText label="一句话核心" :model-value="book.core" :can-edit="canWrite" :min-rows="3" :save="(t) => saveBookField('core', t)" :markdown="false" />
         <h3>主题</h3><p class="small">{{ book.theme || '—' }}</p>
-        <h3>主线</h3><p class="small">{{ book.main_line || '—' }}</p>
+        <InlineText label="主线" :model-value="book.main_line" :can-edit="canWrite" :save="(t) => saveBookField('main_line', t)" />
         <h3>副线</h3>
         <div v-for="(s, i) in book.sub_lines" :key="i" class="small"><b>{{ s.name }}</b>：{{ s.text }}</div>
         <span v-if="!book.sub_lines?.length" class="muted small">无</span>

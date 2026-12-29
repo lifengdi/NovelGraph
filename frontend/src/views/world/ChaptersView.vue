@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 章节列表：按书、卷分组；对照 demo/app5.js newChapter()、app3.js loadCh() 的章节下拉、app8.js written()。
 // 卷来自 GET /outline，章节来自 GET /chapters；点击进入章节编辑；新建（可插入）与删除（If-Match + shift）。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -119,10 +120,10 @@ const onCreated = async (id: string) => {
   <div>
     <div class="row" style="margin-bottom: 12px">
       <h2 style="margin: 0">章节列表</h2>
-      <select v-model="sel" class="btn" aria-label="选择书">
+      <USelect v-model="sel" inline aria-label="选择书">
         <option value="">全部书</option>
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
-      </select>
+      </USelect>
       <span class="muted small">共 {{ chapters.length }} 章 · {{ fmtWords(chapters.reduce((s, c) => s + (c.word_count ?? 0), 0)) }} 字</span>
       <button v-if="canWrite" class="btn sm pri" style="margin-left: auto" @click="showNew = true">＋ 新建章节</button>
     </div>

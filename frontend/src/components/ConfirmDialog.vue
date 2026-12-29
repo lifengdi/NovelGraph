@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NModal } from 'naive-ui'
+import UModal from '@/components/ui/UModal.vue'
 
 const show = defineModel<boolean>('show', { required: true })
 withDefaults(defineProps<{ title: string; content?: string; okText?: string; danger?: boolean; loading?: boolean }>(), { okText: '确定' })
@@ -11,7 +11,7 @@ const close = () => {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="!loading" @esc="close">
+  <UModal v-model:show="show" :mask-closable="!loading">
     <div class="card" style="width: 420px" role="alertdialog" :aria-label="title">
       <h3>{{ title }}</h3>
       <p v-if="content" class="muted">{{ content }}</p>
@@ -21,5 +21,5 @@ const close = () => {
         <button class="btn pri" :style="danger ? 'background:var(--err);border-color:var(--err)' : ''" :disabled="loading" @click="emit('ok')">{{ okText }}</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 </template>

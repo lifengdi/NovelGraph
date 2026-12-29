@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 设定本：按类型生成表格（字段为列），可导出 Excel。02 文档 6.1。
 // 导出：POST /worlds/{w}/export {format:'xlsx'} → 任务完成后下载 /jobs/{id}/download（整个世界一个文件，每类一个工作表）。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -74,9 +75,9 @@ async function exportXlsx() {
   <div>
     <div class="row" style="margin-bottom: 12px">
       <h2 style="margin: 0">设定本</h2>
-      <select v-model="type" class="input" style="width: 160px" aria-label="设定类型">
+      <USelect v-model="type" style="width: 160px" aria-label="设定类型">
         <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}（{{ t.n_entities ?? 0 }}）</option></optgroup>
-      </select>
+      </USelect>
       <span class="muted small">每个类型一张表，字段是列；点一行打开详情。</span>
       <span class="row" style="margin-left: auto">
         <label v-if="world.bookId" class="small"><input v-model="bookOnly" type="checkbox" /> 只导出本书</label>

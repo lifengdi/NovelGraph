@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 地图：Leaflet CRS.Simple，坐标是底图像素 [x, y]（原点左上，y 向下）。对照 demo app2.js drawMap()、app7.js zoomMap/showPlace/addPlace/finishRegion/editRegion/addRouteStop。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, ConflictError } from '@/api/client'
@@ -494,7 +496,7 @@ onBeforeUnmount(() => {
     <div class="row" style="margin-bottom: 8px">
       <h2 style="margin: 0">地图</h2>
       <template v-if="layers.length">
-        <select v-model="layerId" class="btn" aria-label="选择地图"><option v-for="l in layers" :key="l.id" :value="l.id">{{ treeLabel(l) }}</option></select>
+        <USelect v-model="layerId" inline aria-label="选择地图"><option v-for="l in layers" :key="l.id" :value="l.id">{{ treeLabel(l) }}</option></USelect>
         <span v-if="parentLayer" class="small">↑ <a href="#" @click.prevent="layerId = parentLayer.id">{{ parentLayer.name }}</a></span>
         <span v-if="children.length" class="small muted">子图：<a v-for="c in children" :key="c.id" href="#" style="margin-right: 6px" @click.prevent="layerId = c.id">{{ c.name }}</a></span>
       </template>
@@ -596,19 +598,19 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <NModal v-model:show="placeDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="添加地点">
+    <UModal v-model:show="placeDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="添加地点">
       <h3>添加地点</h3>
       <div class="small muted" style="margin-bottom: 8px">坐标 {{ placeDlg.pos.join(', ') }}</div>
       <label class="field"><span>绑定已有地点（还没有坐标的地点）</span>
-        <select v-model="placeDlg.bind" class="input"><option value="">（新建一个地点）</option><option v-for="e in freePlaces" :key="e.id" :value="e.id">{{ e.name }}</option></select></label>
+        <USelect v-model="placeDlg.bind"><option value="">（新建一个地点）</option><option v-for="e in freePlaces" :key="e.id" :value="e.id">{{ e.name }}</option></USelect></label>
       <template v-if="!placeDlg.bind">
         <label class="field"><span>新地点名称 *</span><input v-model="placeDlg.name" class="input" maxlength="200" /></label>
         <label class="field"><span>简介</span><input v-model="placeDlg.summary" class="input" /></label>
       </template>
       <div class="row" style="justify-content: flex-end"><button class="btn" @click="placeDlg.open = false">取消</button><button class="btn pri" :disabled="placeDlg.busy" @click="submitPlace">添加</button></div>
-    </div></NModal>
+    </div></UModal>
 
-    <NModal v-model:show="regionDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="区域">
+    <UModal v-model:show="regionDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="区域">
       <h3>{{ regionDlg.id ? '编辑区域' : '新建区域' }}</h3>
       <label class="field"><span>区域名 *</span><input v-model="regionDlg.name" class="input" /></label>
       <label class="field"><span>颜色</span><input v-model="regionDlg.color" type="color" /></label>
@@ -617,29 +619,29 @@ onBeforeUnmount(() => {
         <button v-if="regionDlg.id" class="btn" style="color: var(--err)" @click="() => { regionDlg.open = false; const f = features.find((x) => x.id === regionDlg.id); if (f) askDelete(f, `删除区域「${nameOf(f)}」？`) }">删除</button><span v-else />
         <span class="row"><button class="btn" @click="regionDlg.open = false">取消</button><button class="btn pri" :disabled="regionDlg.busy" @click="submitRegion">保存</button></span>
       </div>
-    </div></NModal>
+    </div></UModal>
 
-    <NModal v-model:show="stopDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="路线加一站">
+    <UModal v-model:show="stopDlg.open"><div class="card" style="width: 420px" role="dialog" aria-label="路线加一站">
       <h3>路线加一站 · {{ stopDlg.place ? nameOf(stopDlg.place) : '' }}</h3>
       <label class="field"><span>人物 *</span>
-        <select v-model="stopDlg.traveler" class="input" @change="suggestChapter"><option v-for="p in persons" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+        <USelect v-model="stopDlg.traveler" @change="suggestChapter"><option v-for="p in persons" :key="p.id" :value="p.id">{{ p.name }}</option></USelect></label>
       <p v-if="!persons.length" class="err-text">还没有人物设定，先到设定库新建人物。</p>
       <label class="field"><span>第几章到达 *</span><input v-model.number="stopDlg.chapter" class="input" type="number" min="1" /></label>
       <p class="small muted">{{ world.book ? `路线属于《${world.book.name}》，章节区间会自动记录。` : '当前没有选书，路线不限书。' }}</p>
       <div class="row" style="justify-content: flex-end"><button class="btn" @click="stopDlg.open = false">取消</button><button class="btn pri" :disabled="stopDlg.busy || !stopDlg.traveler" @click="submitStop">加入路线</button></div>
-    </div></NModal>
+    </div></UModal>
 
-    <NModal v-model:show="upDlg.open"><div class="card" style="width: 440px" role="dialog" aria-label="上传底图">
+    <UModal v-model:show="upDlg.open"><div class="card" style="width: 440px" role="dialog" aria-label="上传底图">
       <h3>{{ upDlg.replace ? '更换底图' : '上传底图 / 子图' }}</h3>
       <template v-if="!upDlg.replace">
         <label class="field"><span>地图名称 *</span><input v-model="upDlg.name" class="input" maxlength="100" /></label>
         <label class="field"><span>上级地图（作为子图时选择）</span>
-          <select v-model="upDlg.parent" class="input"><option value="">（无，作为顶层地图）</option><option v-for="l in layers" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
+          <USelect v-model="upDlg.parent"><option value="">（无，作为顶层地图）</option><option v-for="l in layers" :key="l.id" :value="l.id">{{ l.name }}</option></USelect></label>
       </template>
       <p v-else class="small muted">换底图后图片尺寸可能变化，已有要素的像素坐标不会自动调整，请检查位置。</p>
       <label class="field"><span>图片文件（PNG、JPEG、WebP，≤ 20 MB）</span><input type="file" accept="image/png,image/jpeg,image/webp" @change="upDlg.file = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
       <div class="row" style="justify-content: flex-end"><button class="btn" @click="upDlg.open = false">取消</button><button class="btn pri" :disabled="upDlg.busy" @click="submitUpload">{{ upDlg.busy ? '上传中…' : '上传' }}</button></div>
-    </div></NModal>
+    </div></UModal>
   </div>
 </template>
 

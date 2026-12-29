@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UDrawer from '@/components/ui/UDrawer.vue'
 // 编辑章纲：对照 demo/app8.js editChapterOutline()。GET /chapters/{id} 取最新 version，PUT 带 If-Match。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import EntityPicker from '../EntityPicker.vue'
 import { errText } from './util'
@@ -71,28 +72,26 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
-    <div>
-      <form class="card" style="width: 580px; max-height: 90vh; overflow: auto" @submit.prevent="submit">
-        <h2>编辑第 {{ cur?.no ?? '…' }} 章章纲</h2>
-        <div v-if="loading" class="muted">加载中…</div>
-        <template v-if="cur">
-          <label class="field"><span>章名</span><input v-model="form.title" class="input" /></label>
-          <label class="field"><span>本章事件 *</span><textarea v-model="form.outline" class="input" rows="3" /></label>
-          <label class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
-          <label class="field"><span>写作要求（每行一条）</span><textarea v-model="form.req" class="input" rows="3" /></label>
-          <div class="grid g2" style="gap: 0 10px">
-            <div class="field">
-              <span>视角人物</span>
-              <div v-if="pov && povName" class="row" style="gap: 6px"><span class="tag" style="margin: 0">{{ povName }}</span><button type="button" class="btn sm" @click="pov = null">更换</button></div>
-              <EntityPicker v-else v-model="pov" :world-id="worldId" type="人物" />
-            </div>
-            <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" /></label>
+  <UDrawer v-model:show="show" :width="640">
+    <template #title>编辑第 {{ cur?.no ?? '…' }} 章章纲</template>
+    <form id="f-ChapterOutlineModal" @submit.prevent="submit">
+      <div v-if="loading" class="muted">加载中…</div>
+      <template v-if="cur">
+        <label class="field"><span>章名</span><input v-model="form.title" class="input" /></label>
+        <label class="field"><span>本章事件 *</span><textarea v-model="form.outline" class="input" rows="3" /></label>
+        <label class="field"><span>章末钩子</span><input v-model="form.hook" class="input" /></label>
+        <label class="field"><span>写作要求（每行一条）</span><textarea v-model="form.req" class="input" rows="3" /></label>
+        <div class="grid g2" style="gap: 0 10px">
+          <div class="field">
+            <span>视角人物</span>
+            <div v-if="pov && povName" class="row" style="gap: 6px"><span class="tag" style="margin: 0">{{ povName }}</span><button type="button" class="btn sm" @click="pov = null">更换</button></div>
+            <EntityPicker v-else v-model="pov" :world-id="worldId" type="人物" />
           </div>
-        </template>
-        <div class="err-text">{{ err }}</div>
-        <div class="row"><button class="btn pri" type="submit" :disabled="busy || !cur">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
-      </form>
-    </div>
-  </NModal>
+          <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" /></label>
+        </div>
+      </template>
+      <div class="err-text">{{ err }}</div>
+    </form>
+    <template #footer><button class="btn pri" type="submit" form="f-ChapterOutlineModal" :disabled="busy || !cur">保存</button><button class="btn" type="button" @click="show = false">取消</button></template>
+  </UDrawer>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 章节编辑（app3.js loadCh/updateAppear/mentionHTML、app5.js renderEdPanel、app9.js 同步与审核、app10.js 草稿）。
 // 正文只在浏览器里加解密（crypto.md）；草稿存 IndexedDB 且用 DEK 加密；保存后按段落哈希算出改动段落触发 AI 同步。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -496,9 +497,9 @@ void words
     <div v-else-if="ch" class="grid g3" style="align-items: start">
       <div style="min-width: 0">
         <div class="row" style="margin-bottom: 10px">
-          <select class="btn" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
+          <USelect inline :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
             <option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}（{{ c.word_count }} 字）</option>
-          </select>
+          </USelect>
           <span v-if="encrypted" class="lock">🔒 保存时在浏览器加密（AES-256-GCM）</span>
           <span v-else class="lock off">未加密的世界：正文明文存放，云端可检索</span>
           <span class="pill" :class="stateCls" data-testid="save-state">{{ stateText }}</span>

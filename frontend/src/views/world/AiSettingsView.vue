@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // AI 设置：对照 demo app6.js drawAiSet()。世界级设置写 world.settings 的 sync、ai 键；设备与设备配置走 /me/devices。
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
@@ -181,7 +182,7 @@ const MODES: [string, string, string][] = [
       <div v-else-if="tab === '问答'" class="card">
         <div class="kv" style="align-items: center; grid-template-columns: 130px 1fr">
           <div>默认检索范围</div>
-          <div><select v-model="S.ai.ask_scope" class="btn" :disabled="readonly"><option value="book">本书</option><option value="world">整个世界</option></select>
+          <div><USelect v-model="S.ai.ask_scope" inline :disabled="readonly"><option value="book">本书</option><option value="world">整个世界</option></USelect>
             <span class="muted small">永远不跨世界；提问时仍可临时切换</span></div>
           <div>召回条数</div><div>全文 + 语义各 <input v-model.number="S.ai.qa_top_k" class="btn" type="number" min="5" max="50" step="5" style="width: 70px" :disabled="readonly" /> 条，融合排序后取上下文 ≤ 6000 token</div>
           <div>出处</div><div><label><input v-model="S.ai.qa_cite" type="checkbox" :disabled="readonly" /> 每个论断后必须标出处</label></div>

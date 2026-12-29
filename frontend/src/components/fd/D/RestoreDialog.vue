@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 恢复到新库：二次确认，要输入站点名；目标库名只能是新库（后端校验格式，且不覆盖当前库）。
 import { computed, ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 
 const show = defineModel<boolean>('show', { required: true })
 const props = defineProps<{ label: string; siteName: string; busy?: boolean; error?: string }>()
@@ -14,7 +14,7 @@ const ok = computed(() => typed.value === props.siteName && dbOk.value)
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="!busy">
+  <UModal v-model:show="show" :mask-closable="!busy">
     <!-- naive-ui 焦点陷阱只把第一个 div 当弹窗内容，根元素必须是 div，否则输入框拿不到焦点 -->
     <div>
     <form class="card" style="width: 460px" role="alertdialog" aria-label="恢复到新库" @submit.prevent="ok && emit('ok', target)">
@@ -29,5 +29,5 @@ const ok = computed(() => typed.value === props.siteName && dbOk.value)
       </div>
     </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

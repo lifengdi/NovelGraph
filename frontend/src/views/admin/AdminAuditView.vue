@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import AdminFrame from '@/components/fd/D/AdminFrame.vue'
@@ -53,14 +54,14 @@ onMounted(load)
       <div class="row" style="margin-bottom: 8px; flex-wrap: wrap">
         <input v-model="f.q" class="input" style="width: 200px" placeholder="按操作或对象筛选" aria-label="关键字" />
         <input v-model="f.user" class="input" style="width: 130px" placeholder="用户名" aria-label="用户" />
-        <select v-model="f.action" class="input" style="width: 170px" aria-label="操作">
+        <USelect v-model="f.action" style="width: 170px" aria-label="操作">
           <option value="">全部操作</option>
           <option v-for="a in actions" :key="a" :value="a">{{ a }}</option>
-        </select>
+        </USelect>
         <input v-model="f.since" class="input" type="date" style="width: 150px" aria-label="起始日期" title="起始日期" />
-        <select v-model.number="f.limit" class="input" style="width: 100px" aria-label="条数">
+        <USelect v-model.number="f.limit" style="width: 100px" aria-label="条数">
           <option :value="100">100 条</option><option :value="200">200 条</option><option :value="500">500 条</option><option :value="1000">1000 条</option>
-        </select>
+        </USelect>
         <button class="btn sm" @click="exportCsv">导出 CSV</button>
         <span class="muted small">{{ hint }}</span>
       </div>

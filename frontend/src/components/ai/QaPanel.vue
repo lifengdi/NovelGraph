@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 设定问答（对照 demo app4.js say()）：问题在浏览器用世界密钥加密，经网关转给你自己的 Worker，回答逐块解密显示。
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -165,7 +166,7 @@ const srcLabel = (s: Source) => (s.kind === 'chapter' ? `第${s.no ?? '?'}章` :
         </div>
       </div>
       <div class="row" style="margin: 8px 0 4px">
-        <select v-model="scope" class="btn" aria-label="检索范围"><option value="book">本书{{ world.book ? `《${world.book.name}》` : '' }}</option><option value="world">整个世界</option></select>
+        <USelect v-model="scope" inline aria-label="检索范围"><option value="book">本书{{ world.book ? `《${world.book.name}》` : '' }}</option><option value="world">整个世界</option></USelect>
         <label class="small"><input v-model="guard" type="checkbox" /> 防剧透：只用第
           <input v-model.number="maxCh" class="btn" type="number" min="0" style="width: 70px" :disabled="!guard" aria-label="最大章节" /> 章及之前的设定</label>
         <label class="small" style="margin-left: auto"><input v-model="save" type="checkbox" /> 保存到问答历史（浏览器加密）</label>

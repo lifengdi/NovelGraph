@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 大纲：总纲 / 卷纲 / 章纲 / 结构树；对照 demo/app8.js drawOutline/editTotal/editVolume/editArc/editChapterOutline/writeCh。
 // 数据：GET /worlds/{w}/outline?book=（书 → 卷 → 分段 → 章，含每卷埋下 / 回收的伏笔）。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -6,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import InlineText from '@/components/ui/InlineText.vue'
 import OutlineEncNotice from '@/components/OutlineEncNotice.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -136,6 +138,14 @@ async function doDelVol() {
     else msg.error('删除失败：' + errText(e))
   }
 }
+/** 总纲里的长文本就地保存：PUT /books/{id}，If-Match = book.version；409 走页面原有的刷新提示。 */
+async function saveBookField(field: 'core' | 'main_line', text: string) {
+  const b = bk.value!
+  await api.put(`/worlds/${w.value}/books/${b.id}`, { core: b.core ?? '', theme: b.theme ?? '', main_line: b.main_line ?? '', sub_lines: b.sub_lines ?? [], writing_rules: b.writing_rules ?? [], [field]: text.trim() }, { version: b.version })
+  msg.success('总纲已保存')
+  await load()
+  void world.loadBooks(w.value)
+}
 const goWrite = (id: string) => router.push({ name: 'chapter-editor', params: { world: w.value, id } })
 const goFs = (id: string) => router.push({ name: 'foreshadows', params: { world: w.value }, query: { open: id } })
 const seeVolume = (v: VolNode, t: (typeof tabs)[number]) => {
@@ -152,9 +162,9 @@ const pct = (v: VolNode) => {
   <div>
     <div class="row" style="margin-bottom: 12px">
       <h2 style="margin: 0">大纲</h2>
-      <select v-if="world.books.length > 1" class="btn" :value="world.bookId" aria-label="选择书" @change="world.selectBook(($event.target as HTMLSelectElement).value)">
+      <USelect v-if="world.books.length> 1" inline :value="world.bookId" aria-label="选择书" @change="world.selectBook(($event.target as HTMLSelectElement).value)">
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
-      </select>
+      </USelect>
       <span class="muted small">总纲 → 卷纲 → 分段 → 章纲，章节编辑页右侧会同步显示</span>
     </div>
 
@@ -169,10 +179,12 @@ const pct = (v: VolNode) => {
       <template v-if="tab === '总纲'">
         <div class="card">
           <div class="row"><h3 style="margin: 0">总纲 · {{ bk.name }}</h3><button v-if="canWrite" class="btn sm" style="margin-left: auto" @click="showTotal = true">编辑</button></div>
-          <div class="kv" style="margin-top: 12px">
-            <div>一句话核心</div><div>{{ bk.core || '' }}<span v-if="!bk.core" class="muted">未填</span></div>
+          <div style="margin-top: 12px">
+            <InlineText label="一句话核心" :model-value="bk.core" :can-edit="canWrite" :min-rows="3" :markdown="false" :save="(t) => saveBookField('core', t)" @conflict="reload" />
+            <InlineText label="主线" :model-value="bk.main_line" :can-edit="canWrite" :save="(t) => saveBookField('main_line', t)" @conflict="reload" data-testid="outline-main-line" />
+          </div>
+          <div class="kv" style="margin-top: 4px">
             <div>主题</div><div>{{ bk.theme || '—' }}</div>
-            <div>主线</div><div>{{ bk.main_line || '—' }}</div>
             <div>副线</div>
             <div><template v-if="bk.sub_lines?.length"><div v-for="(l, i) in bk.sub_lines" :key="i"><b>{{ l.name }}</b>：{{ l.text }}</div></template><template v-else>—</template></div>
             <div>写作总规则</div>
@@ -198,10 +210,10 @@ const pct = (v: VolNode) => {
       <!-- 卷纲 -->
       <template v-else-if="tab === '卷纲'">
         <div class="row" style="margin-bottom: 10px">
-          <select v-model="volSel" class="btn" aria-label="选择卷">
+          <USelect v-model="volSel" inline aria-label="选择卷">
             <option value="">全部卷</option>
             <option v-for="v in vols" :key="v.id" :value="v.id">第{{ cn(volIdx(v)) }}卷 {{ v.name }}</option>
-          </select>
+          </USelect>
           <button v-if="canWrite" class="btn sm pri" @click="openVol(null)">＋ 新建卷</button>
         </div>
         <EmptyState v-if="!shownVols.length" title="还没有卷纲" hint="新建一卷，指定它覆盖的章节范围" />
@@ -255,10 +267,10 @@ const pct = (v: VolNode) => {
       <!-- 章纲 -->
       <template v-else-if="tab === '章纲'">
         <div class="row" style="margin-bottom: 10px">
-          <select v-model="volSel" class="btn" aria-label="选择卷">
+          <USelect v-model="volSel" inline aria-label="选择卷">
             <option value="">全部卷</option>
             <option v-for="v in vols" :key="v.id" :value="v.id">第{{ cn(volIdx(v)) }}卷 {{ v.name }}</option>
-          </select>
+          </USelect>
           <button v-if="canWrite" class="btn sm pri" @click="showNewCh = true">＋ 新建章纲</button>
           <span class="muted small">共 {{ chChapters.length }} 章有章纲或正文</span>
         </div>

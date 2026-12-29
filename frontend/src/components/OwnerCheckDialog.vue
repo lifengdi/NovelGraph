@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // N8：第一次进入世界核对所有者安全码；所有者安全码变化时拦截。
 import { computed } from 'vue'
-import { NModal } from 'naive-ui'
 import { useWorldStore } from '@/stores/world'
 
 const world = useWorldStore()
@@ -10,7 +10,7 @@ const changed = computed(() => world.keyState === 'owner_changed')
 </script>
 
 <template>
-  <NModal :show="show" :mask-closable="false">
+  <UModal :show="show" :mask-closable="false" @close="world.keyState = 'waiting_owner'">
     <div class="card" style="width: 480px" role="alertdialog" aria-label="核对所有者安全码">
       <template v-if="world.ownerCheck">
       <h3>{{ changed ? '⚠ 所有者的安全码变了' : '核对所有者安全码' }}</h3>
@@ -28,5 +28,5 @@ const changed = computed(() => world.keyState === 'owner_changed')
       </div>
       </template>
     </div>
-  </NModal>
+  </UModal>
 </template>

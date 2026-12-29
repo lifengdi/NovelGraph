@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import UDrawer from '@/components/ui/UDrawer.vue'
+import InlineText from '@/components/ui/InlineText.vue'
+import USelect from '@/components/ui/USelect.vue'
 // 伏笔详情：对照 demo/app3.js showFs()。内容、怎么埋 / 怎么回收、跨度、进度、伏笔链（可增删）、相关设定（可改）、写作提示。
 import { computed, reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import { api, ConflictError } from '@/api/client'
 import EntityPicker from '../EntityPicker.vue'
@@ -80,6 +83,18 @@ async function guard(fn: () => Promise<void>, ok?: string) {
     }
   }
 }
+/** 长文本就地保存：PUT /foreshadows/{id}，If-Match = 当前版本，只送改动的字段。 */
+async function saveField(field: 'description' | 'plant_note' | 'payoff_note' | 'tip', text: string) {
+  await api.put(`/worlds/${props.worldId}/foreshadows/${f.value!.id}`, { [field]: text.trim() || null }, { version: f.value!.version })
+  msg.success('已保存')
+  await load()
+  emit('changed')
+}
+async function onConflict() {
+  msg.warning('伏笔已被他人修改，已刷新')
+  await load()
+  emit('changed')
+}
 const setStatus = (status: 'paid' | 'open') => guard(async () => {
   await api.put(`/worlds/${props.worldId}/foreshadows/${f.value!.id}`, { status }, { version: f.value!.version })
   await load()
@@ -124,8 +139,9 @@ const stepDone = (s: FsStep) => !(s.chapter_no > props.current && f.value?.statu
 </script>
 
 <template>
-  <NModal v-model:show="show">
-    <div class="card" style="width: 640px; max-height: 90vh; overflow: auto">
+  <UDrawer v-model:show="show" :width="720">
+    <template #title>伏笔详情</template>
+    <div>
       <div v-if="loading && !f" class="muted">加载中…</div>
       <div v-if="err && !f" class="banner err">{{ err }}</div>
       <template v-if="f">
@@ -134,12 +150,13 @@ const stepDone = (s: FsStep) => !(s.chapter_no > props.current && f.value?.statu
           <span class="pill" :class="state[0]">{{ state[1] }}</span>
           <span v-if="f.category" class="tag">{{ f.category }}</span>
           <span v-if="f.importance" class="tag">重要度：{{ f.importance }}</span>
-          <button class="btn sm" style="margin-left: auto" aria-label="关闭" @click="show = false">×</button>
         </div>
-        <p style="white-space: pre-wrap">{{ f.description || '（暂无描述）' }}</p>
+        <InlineText style="margin-top: 12px" label="内容" :model-value="f.description" :can-edit="canWrite" :save="(t) => saveField('description', t)" @conflict="onConflict" />
+        <InlineText label="怎么埋" :model-value="f.plant_note" :can-edit="canWrite" :min-rows="6" :save="(t) => saveField('plant_note', t)" @conflict="onConflict" />
+        <InlineText label="怎么回收" :model-value="f.payoff_note" :can-edit="canWrite" :min-rows="6" :save="(t) => saveField('payoff_note', t)" @conflict="onConflict" />
         <div class="kv">
-          <div>埋设</div><div>第 {{ f.plant_chapter ?? '—' }} 章{{ volName(f.plant_chapter) }}<template v-if="f.plant_note"><br /><span class="muted small">{{ f.plant_note }}</span></template></div>
-          <div>计划回收</div><div>第 {{ f.due_chapter ?? '—' }} 章{{ volName(f.due_chapter) }}<template v-if="f.payoff_note"><br /><span class="muted small">{{ f.payoff_note }}</span></template></div>
+          <div>埋设</div><div>第 {{ f.plant_chapter ?? '—' }} 章{{ volName(f.plant_chapter) }}<template v-if="f.plant_note"></template></div>
+          <div>计划回收</div><div>第 {{ f.due_chapter ?? '—' }} 章{{ volName(f.due_chapter) }}<template v-if="f.payoff_note"></template></div>
           <div>跨度</div><div>{{ span ?? '—' }} 章<template v-if="span"> · 约 {{ (span * 0.3).toFixed(0) }} 万字</template></div>
           <div>进度</div>
           <div>
@@ -158,7 +175,7 @@ const stepDone = (s: FsStep) => !(s.chapter_no > props.current && f.value?.statu
         </div>
         <div v-if="canWrite" class="row" style="gap: 6px; flex-wrap: nowrap">
           <input v-model="step.no" class="input" type="number" min="1" style="width: 90px" placeholder="章号" />
-          <select v-model="step.kind" class="input" style="width: 90px"><option value="plant">埋设</option><option value="reinforce">强化</option><option value="payoff">回收</option></select>
+          <USelect v-model="step.kind" style="width: 90px"><option value="plant">埋设</option><option value="reinforce">强化</option><option value="payoff">回收</option></USelect>
           <input v-model="step.note" class="input" placeholder="说明（可选）" @keyup.enter="addStep" />
           <button class="btn sm" style="white-space: nowrap" @click="addStep">＋ 节点</button>
         </div>
@@ -174,7 +191,7 @@ const stepDone = (s: FsStep) => !(s.chapter_no > props.current && f.value?.statu
         </div>
         <div v-if="canWrite" style="margin-top: 6px; max-width: 320px"><EntityPicker v-model="pick" :world-id="worldId" placeholder="添加相关设定：输入 @ 或名字" @pick="onPick" /></div>
 
-        <template v-if="f.tip"><h3 style="margin-top: 12px">写作提示</h3><p class="small" style="white-space: pre-wrap">{{ f.tip }}</p></template>
+        <InlineText style="margin-top: 12px" label="写作提示" :model-value="f.tip" :can-edit="canWrite" :save="(t) => saveField('tip', t)" @conflict="onConflict" />
         <div class="err-text">{{ err }}</div>
         <div class="row" style="margin-top: 10px">
           <button v-if="canWrite && f.status !== 'paid'" class="btn sm pri" @click="setStatus('paid')">标记已回收</button>
@@ -186,7 +203,7 @@ const stepDone = (s: FsStep) => !(s.chapter_no > props.current && f.value?.statu
       </template>
       <ConfirmDialog v-model:show="askDel" title="删除这条伏笔？" content="会进入回收站，可以恢复。" ok-text="删除" danger @ok="doDelete" />
     </div>
-  </NModal>
+  </UDrawer>
 </template>
 
 <style scoped>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 建议审核队列（对照 demo app4.js drawSugs、app9.js reviewModal）。AI 只给建议，采纳后才由服务端写入；高风险永远人工审核。
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -211,9 +212,9 @@ const canWrite = computed(() => world.canWrite)
     <div class="row" style="margin-bottom: 8px">
       <h3 style="margin: 0">待审核建议 <span class="muted small">AI 只给建议，确认后才写入</span></h3>
       <span style="margin-left: auto" class="row">
-        <select v-model="status" class="btn" aria-label="状态"><option value="pending">待审核</option><option value="accepted">已采纳</option><option value="rejected">已拒绝</option><option value="stale">已过期</option><option value="">全部</option></select>
-        <select v-model="kind" class="btn" aria-label="类型"><option value="">全部类型</option><option v-for="(n2, k) in KIND" :key="k" :value="k">{{ n2 }}</option></select>
-        <select v-model="chapter" class="btn" aria-label="章节"><option value="">全部章节</option><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></select>
+        <USelect v-model="status" inline aria-label="状态"><option value="pending">待审核</option><option value="accepted">已采纳</option><option value="rejected">已拒绝</option><option value="stale">已过期</option><option value="">全部</option></USelect>
+        <USelect v-model="kind" inline aria-label="类型"><option value="">全部类型</option><option v-for="(n2, k) in KIND" :key="k" :value="k">{{ n2 }}</option></USelect>
+        <USelect v-model="chapter" inline aria-label="章节"><option value="">全部章节</option><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></USelect>
         <label class="small"><input v-model="onlyRisk" type="checkbox" /> 只看高风险</label>
       </span>
     </div>

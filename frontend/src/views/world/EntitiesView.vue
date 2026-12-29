@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 设定库：18 类设定按 5 组分栏，筛选 + 列表卡片 + 新建。对照 demo/app1.js renderEntList()、app5.js entityForm()。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -97,10 +98,10 @@ const typeLabel = computed(() => curType.value || '全部')
       <div class="row" style="margin-bottom: 12px">
         <h2 style="margin: 0">{{ typeLabel }}</h2>
         <input v-model="kw" class="input" style="width: 220px" placeholder="关键字（名称、别名、简介）" />
-        <select v-model="tag" class="input" style="width: 140px" aria-label="按标签筛选">
+        <USelect v-model="tag" style="width: 140px" aria-label="按标签筛选">
           <option value="">全部标签</option>
           <option v-for="t in allTags" :key="t" :value="t">{{ t }}</option>
-        </select>
+        </USelect>
         <label class="small"><input v-model="onlyBook" type="checkbox" :disabled="!world.bookId" /> 只看本书出场</label>
         <span style="margin-left: auto" class="row">
           <button class="btn" @click="router.push({ name: 'codex', params: { world: w } })">📑 设定本</button>

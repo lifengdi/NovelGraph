@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 设定类型的字段编辑器（演示页 drawWset 设定类型页签 + addField）。
 import { ref } from 'vue'
 import { KIND_LABEL, KINDS, type FieldKind, type SchemaField } from './types'
@@ -56,9 +57,9 @@ function setDefault(f: SchemaField, raw: string) {
         <tr v-for="(f, i) in fields" :key="i">
           <td><input class="input" :value="f.name" :disabled="readonly" aria-label="字段名" @change="rename(i, ($event.target as HTMLInputElement).value)" /></td>
           <td>
-            <select class="input" :value="f.kind" :disabled="readonly" aria-label="字段类型" @change="setKind(f, ($event.target as HTMLSelectElement).value as FieldKind)">
+            <USelect :value="f.kind" :disabled="readonly" aria-label="字段类型" @change="setKind(f, ($event.target as HTMLSelectElement).value as FieldKind)">
               <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
-            </select>
+            </USelect>
           </td>
           <td>
             <input v-if="hasOpts(f.kind)" class="input" :value="f.options.join('、')" :disabled="readonly" placeholder="选项" aria-label="选项" @change="f.options = parseOpts(($event.target as HTMLInputElement).value)" />
@@ -67,12 +68,12 @@ function setDefault(f: SchemaField, raw: string) {
           <td><input v-model="f.required" type="checkbox" :disabled="readonly" aria-label="必填" /></td>
           <td><input v-model="f.indexed" type="checkbox" :disabled="readonly" aria-label="建索引" /></td>
           <td>
-            <select v-if="f.kind === 'bool'" class="input" :value="f.default === null || f.default === undefined ? '' : String(f.default)" :disabled="readonly" aria-label="默认值" @change="setDefault(f, ($event.target as HTMLSelectElement).value)">
+            <USelect v-if="f.kind === 'bool'" :value="f.default === null || f.default === undefined ? '' : String(f.default)" :disabled="readonly" aria-label="默认值" @change="setDefault(f, ($event.target as HTMLSelectElement).value)">
               <option value="">无</option><option value="true">是</option><option value="false">否</option>
-            </select>
-            <select v-else-if="f.kind === 'enum'" class="input" :value="(f.default as string) ?? ''" :disabled="readonly" aria-label="默认值" @change="setDefault(f, ($event.target as HTMLSelectElement).value)">
+            </USelect>
+            <USelect v-else-if="f.kind === 'enum'" :value="(f.default as string) ?? ''" :disabled="readonly" aria-label="默认值" @change="setDefault(f, ($event.target as HTMLSelectElement).value)">
               <option value="">无</option><option v-for="o in f.options" :key="o" :value="o">{{ o }}</option>
-            </select>
+            </USelect>
             <span v-else-if="f.kind === 'multi' || f.kind === 'ref'" class="muted">—</span>
             <input v-else class="input" :type="f.kind === 'number' ? 'number' : 'text'" :value="(f.default as string) ?? ''" :disabled="readonly" placeholder="无" aria-label="默认值" @change="setDefault(f, ($event.target as HTMLInputElement).value)" />
           </td>
@@ -88,9 +89,9 @@ function setDefault(f: SchemaField, raw: string) {
     <p v-if="inherited?.length" class="small muted">继承自父类型的字段（在这里不能改）：{{ inherited.join('、') }}</p>
     <div v-if="!readonly" class="row" style="margin-top: 10px">
       <input v-model="nf.name" class="input" style="width: 160px" placeholder="新字段名" aria-label="新字段名" @keydown.enter="add" />
-      <select v-model="nf.kind" class="input" style="width: 110px" aria-label="新字段类型">
+      <USelect v-model="nf.kind" style="width: 110px" aria-label="新字段类型">
         <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
-      </select>
+      </USelect>
       <input v-if="hasOpts(nf.kind)" v-model="nf.options" class="input" style="width: 240px" placeholder="选项，用顿号分隔" aria-label="新字段选项" />
       <button class="btn sm pri" @click="add">＋ 添加字段</button>
     </div>

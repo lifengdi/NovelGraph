@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
+import { NDropdown, NTooltip } from 'naive-ui'
+import USelect from './ui/USelect.vue'
+import UIcon from './ui/UIcon.vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { useWorldStore } from '@/stores/world'
@@ -30,32 +33,31 @@ const worldId = computed(() => route.params.world as string | undefined)
 const showNewWorld = ref(false)
 const showNewBook = ref(false)
 const newMenu = ref(false)
-const userMenu = ref(false)
 const search = ref('')
 const searchEl = ref<HTMLInputElement>()
 const loading = ref(!!route.params.world) // 世界页刷新时先等 enterWorld 取到世界，各页才能放心读 world.current
 const loadError = ref('')
 
 const NAV: { name: string; icon: string; label: string }[] = [
-  { name: 'world-home', icon: '🏠', label: '世界首页' },
-  { name: 'entities', icon: '📇', label: '设定库' },
-  { name: 'graph', icon: '🕸', label: '关系图' },
-  { name: 'timeline', icon: '📈', label: '时间线' },
-  { name: 'map', icon: '🗺', label: '地图' },
-  { name: 'outline', icon: '🧭', label: '大纲' },
-  { name: 'chapters', icon: '✍', label: '章节' },
-  { name: 'foreshadows', icon: '🧵', label: '伏笔看板' },
-  { name: 'rules', icon: '⚠', label: '一致性检查' },
-  { name: 'codex', icon: '📑', label: '设定本' },
-  { name: 'compare', icon: '⚖', label: '对比' },
-  { name: 'search', icon: '🔎', label: '检索' },
-  { name: 'ai', icon: '🤖', label: 'AI 助手' },
-  { name: 'ai-settings', icon: '⚙', label: 'AI 设置' },
-  { name: 'io', icon: '📦', label: '导入导出' },
-  { name: 'trash', icon: '🗑', label: '回收站' },
-  { name: 'settings-basic', icon: '🌐', label: '世界设置' },
+  { name: 'world-home', icon: 'home', label: '世界首页' },
+  { name: 'entities', icon: 'cards', label: '设定库' },
+  { name: 'graph', icon: 'graph', label: '关系图' },
+  { name: 'timeline', icon: 'timeline', label: '时间线' },
+  { name: 'map', icon: 'map', label: '地图' },
+  { name: 'outline', icon: 'outline', label: '大纲' },
+  { name: 'chapters', icon: 'chapters', label: '章节' },
+  { name: 'foreshadows', icon: 'foreshadow', label: '伏笔看板' },
+  { name: 'rules', icon: 'rules', label: '一致性检查' },
+  { name: 'codex', icon: 'codex', label: '设定本' },
+  { name: 'compare', icon: 'compare', label: '对比' },
+  { name: 'search', icon: 'search', label: '检索' },
+  { name: 'ai', icon: 'ai', label: 'AI 助手' },
+  { name: 'ai-settings', icon: 'settings', label: 'AI 设置' },
+  { name: 'io', icon: 'io', label: '导入导出' },
+  { name: 'trash', icon: 'trash', label: '回收站' },
+  { name: 'settings-basic', icon: 'world', label: '世界设置' },
 ]
-const ADMIN_NAV = [{ name: 'admin-settings', icon: '🛡', label: '系统管理' }]
+const ADMIN_NAV = [{ name: 'admin-settings', icon: 'shield', label: '系统管理' }]
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
 const inWorld = computed(() => !!worldId.value)
 
@@ -89,30 +91,25 @@ async function goDefault() {
   if (target) await router.replace({ name: 'world-home', params: { world: target.id } })
 }
 
-function onWorldChange(e: Event) {
-  const v = (e.target as HTMLSelectElement).value
-  if (v === '__new') {
-    ;(e.target as HTMLSelectElement).value = worldId.value ?? ''
-    showNewWorld.value = true
-  } else void router.push({ name: 'world-home', params: { world: v } })
-}
-function onBookChange(e: Event) {
-  const v = (e.target as HTMLSelectElement).value
-  if (v === '__new') {
-    ;(e.target as HTMLSelectElement).value = world.bookId ?? ''
-    showNewBook.value = true
-  } else world.selectBook(v)
+const worldOptions = computed(() => [
+  ...world.worlds.map((w) => ({ label: w.name, value: w.id })),
+  { label: '＋ 新建世界…', value: '__new', action: true },
+])
+const bookOptions = computed(() => [
+  ...world.books.map((b) => ({ label: b.name, value: b.id })),
+  ...(can.write.value ? [{ label: '＋ 新建书…', value: '__new', action: true }] : []),
+])
+function onWorldChange(v: string) {
+  if (v) void router.push({ name: 'world-home', params: { world: v } })
 }
 function doSearch() {
   if (worldId.value && search.value.trim()) void router.push({ name: 'search', params: { world: worldId.value }, query: { q: search.value.trim() } })
 }
 function go(name: string) {
   newMenu.value = false
-  userMenu.value = false
   if (worldId.value) void router.push({ name, params: { world: worldId.value } })
 }
 function toPath(p: string) {
-  userMenu.value = false
   void router.push(p)
 }
 async function toggleLock() {
@@ -123,17 +120,48 @@ async function toggleLock() {
   } else await router.push({ name: 'unlock', query: { redirect: route.fullPath } })
 }
 async function logout() {
-  userMenu.value = false
   await session.logout()
   await router.replace({ name: 'login' })
 }
 
-const away = (e: MouseEvent) => {
-  const t = e.target as HTMLElement
-  if (!t.closest('[data-menu]')) newMenu.value = userMenu.value = false
+const ico = (n: string) => () => h(UIcon, { name: n, size: 16 })
+const newOptions = computed(() => [
+  ...(can.write.value
+    ? [
+        { label: '书', key: 'book', icon: ico('book') },
+        { label: '章节', key: 'chapters', icon: ico('chapters') },
+        { label: '设定', key: 'entity', icon: ico('cards') },
+      ]
+    : []),
+  { label: '世界', key: 'world', icon: ico('world') },
+])
+function onNew(k: string) {
+  if (k === 'book') showNewBook.value = true
+  else if (k === 'world') showNewWorld.value = true
+  else if (k === 'chapters') go('chapters')
+  else void router.push({ name: 'entities', params: { world: worldId.value }, query: { new: String(Date.now()) } })
 }
-onMounted(() => document.addEventListener('click', away))
-onBeforeUnmount(() => document.removeEventListener('click', away))
+const userOptions = computed(() => [
+  { key: 'me', label: '个人设置', icon: ico('user') },
+  ...(inWorld.value ? [{ key: 'ws', label: '世界设置', icon: ico('settings') }] : []),
+  ...(session.user?.is_admin ? [{ key: 'admin', label: '系统管理', icon: ico('shield') }] : []),
+  ...(inWorld.value ? [{ key: 'trash', label: '回收站', icon: ico('trash') }] : []),
+  { type: 'divider', key: 'd1' },
+  { key: 'lock', label: ring.unlocked ? '锁定正文' : '解锁正文', icon: ico(ring.unlocked ? 'lock' : 'unlock') },
+  { key: 'theme', label: ui.dark ? '浅色主题' : '深色主题', icon: ico(ui.dark ? 'sun' : 'moon') },
+  { type: 'divider', key: 'd2' },
+  { key: 'logout', label: '退出登录', icon: ico('logout') },
+])
+function onUser(k: string) {
+  if (k === 'me') toPath('/me')
+  else if (k === 'ws') go('settings-basic')
+  else if (k === 'admin') toPath('/admin')
+  else if (k === 'trash') go('trash')
+  else if (k === 'lock') void toggleLock()
+  else if (k === 'theme') ui.theme = ui.dark ? 'light' : 'dark'
+  else if (k === 'logout') void logout()
+}
+const initial = computed(() => (session.user?.username ?? '?').slice(0, 1).toUpperCase())
 
 const keyBanner = computed(() => {
   if (!world.current) return null
@@ -150,7 +178,7 @@ const keyBanner = computed(() => {
       return null
   }
 })
-const lockText = computed(() => (ring.unlocked ? '🔓 正文已解锁' : '🔒 正文未解锁'))
+const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未解锁'))
 </script>
 
 <template>
@@ -160,12 +188,12 @@ const lockText = computed(() => (ring.unlocked ? '🔓 正文已解锁' : '🔒 
       <nav class="nav" aria-label="主导航">
         <template v-if="inWorld">
           <RouterLink v-for="n in NAV" :key="n.name" :to="{ name: n.name, params: { world: worldId } }" :class="{ on: route.name === n.name || (n.name === 'settings-basic' && String(route.name).startsWith('settings-')) }">
-            {{ n.icon }} <span class="t">{{ n.label }}</span>
+            <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span>
           </RouterLink>
         </template>
         <template v-if="session.user?.is_admin">
           <div class="sep">管理</div>
-          <RouterLink v-for="n in ADMIN_NAV" :key="n.name" :to="{ name: n.name }">{{ n.icon }} <span class="t">{{ n.label }}</span></RouterLink>
+          <RouterLink v-for="n in ADMIN_NAV" :key="n.name" :to="{ name: n.name }"><UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span></RouterLink>
         </template>
       </nav>
       <div class="foot">{{ session.user?.username }}<br />{{ world.current ? (world.role === 'owner' ? '所有者' : world.role === 'editor' ? '编辑' : '只读') : '' }}</div>
@@ -173,42 +201,24 @@ const lockText = computed(() => (ring.unlocked ? '🔓 正文已解锁' : '🔒 
 
     <section class="main">
       <header class="top">
-        <select class="input" style="width: 160px" aria-label="切换世界" :value="worldId ?? ''" @change="onWorldChange">
-          <option v-if="!worldId" value="">选择世界…</option>
-          <option v-for="w in world.worlds" :key="w.id" :value="w.id">{{ w.name }}</option>
-          <option value="__new">＋ 新建世界…</option>
-        </select>
-        <select v-if="inWorld" class="input" style="width: 150px" aria-label="切换书" :value="world.bookId ?? ''" @change="onBookChange">
-          <option v-if="!world.books.length" value="">（还没有书）</option>
-          <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
-          <option v-if="can.write.value" value="__new">＋ 新建书…</option>
-        </select>
+        <USelect width="168" aria-label="切换世界" :options="worldOptions" :model-value="worldId ?? null" placeholder="选择世界…" @update:model-value="onWorldChange" @action="showNewWorld = true" />
+        <USelect v-if="inWorld" width="156" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
         <input ref="searchEl" v-model="search" class="input search" placeholder="搜索设定、章节、意思相近的内容……（⌘K，回车）" @keydown.enter="doSearch" />
         <div class="right">
-          <div v-if="inWorld" style="position: relative" data-menu>
-            <button class="btn pri" @click="newMenu = !newMenu">＋ 新建</button>
-            <div v-if="newMenu" class="card" style="position: absolute; right: 0; top: 40px; width: 150px; z-index: 12; padding: 6px">
-              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewBook = true), (newMenu = false))">📘 书</button>
-              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="go('chapters')">✍ 章节</button>
-              <button v-if="can.write.value" class="btn" style="width: 100%; border: 0; text-align: left" @click="((newMenu = false), router.push({ name: 'entities', params: { world: worldId }, query: { new: String(Date.now()) } }))">📇 设定</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((showNewWorld = true), (newMenu = false))">🌐 世界</button>
-            </div>
-          </div>
-          <span class="lock" :class="{ off: !ring.unlocked }" title="点击锁定或解锁正文" role="button" @click="toggleLock">{{ lockText }}</span>
+          <NDropdown v-if="inWorld" trigger="click" :options="newOptions" placement="bottom-end" @select="onNew">
+            <button class="btn pri new-btn"><UIcon name="plus" :size="16" /> 新建</button>
+          </NDropdown>
+          <span class="lock" :class="{ off: !ring.unlocked }" title="点击锁定或解锁正文" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" />{{ lockText }}</span>
           <NotificationBell />
-          <button class="btn" title="帮助与快捷键（?）" aria-label="帮助" @click="ui.helpOpen = true">？</button>
-          <div style="position: relative" data-menu>
-            <button class="btn" @click="userMenu = !userMenu">👤 {{ session.user?.username }} ▾</button>
-            <div v-if="userMenu" class="card" style="position: absolute; right: 0; top: 40px; width: 180px; z-index: 12; padding: 6px">
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="toPath('/me')">👤 个人设置</button>
-              <button v-if="inWorld" class="btn" style="width: 100%; border: 0; text-align: left" @click="go('settings-basic')">🌐 世界设置</button>
-              <button v-if="session.user?.is_admin" class="btn" style="width: 100%; border: 0; text-align: left" @click="toPath('/admin')">🛡 系统管理</button>
-              <button v-if="inWorld" class="btn" style="width: 100%; border: 0; text-align: left" @click="go('trash')">🗑 回收站</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((userMenu = false), toggleLock())">🔒 {{ ring.unlocked ? '锁定正文' : '解锁正文' }}</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="((ui.theme = ui.theme === 'dark' ? 'light' : 'dark'), (userMenu = false))">{{ ui.dark ? '☀ 浅色主题' : '🌙 深色主题' }}</button>
-              <button class="btn" style="width: 100%; border: 0; text-align: left" @click="logout">🚪 退出登录</button>
-            </div>
-          </div>
+          <NTooltip placement="bottom">
+            <template #trigger>
+              <button class="ibtn" aria-label="帮助" @click="ui.helpOpen = true"><UIcon name="help" :size="18" /></button>
+            </template>
+            帮助与快捷键（?）
+          </NTooltip>
+          <NDropdown trigger="click" :options="userOptions" placement="bottom-end" @select="onUser">
+            <button class="userbtn" aria-label="用户菜单"><span class="avatar">{{ initial }}</span><span class="uname">{{ session.user?.username }}</span><UIcon name="chevron" :size="14" /></button>
+          </NDropdown>
         </div>
       </header>
 

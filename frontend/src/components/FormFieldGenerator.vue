@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 按 schema 字段 kind 渲染：text / longtext / number / enum / multi / bool / ref
 import { NSwitch } from 'naive-ui'
 import EntityPicker from './EntityPicker.vue'
@@ -27,10 +28,10 @@ const toggle = (k: string, o: string) => set(k, arr(k).includes(o) ? arr(k).filt
       <span>{{ f.name }}<b v-if="f.required" style="color: var(--err)"> *</b></span>
       <textarea v-if="f.kind === 'longtext'" class="input" style="min-height: 64px" :value="(model[f.name] as string) ?? ''" @input="set(f.name, ($event.target as HTMLTextAreaElement).value)" />
       <input v-else-if="f.kind === 'number'" class="input" type="number" :value="(model[f.name] as number) ?? ''" @input="set(f.name, ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value))" />
-      <select v-else-if="f.kind === 'enum'" class="input" :value="(model[f.name] as string) ?? ''" @change="set(f.name, ($event.target as HTMLSelectElement).value || null)">
+      <USelect v-else-if="f.kind === 'enum'" :value="(model[f.name] as string) ?? ''" @change="set(f.name, ($event.target as HTMLSelectElement).value || null)">
         <option value="">（未选）</option>
         <option v-for="o in f.options ?? []" :key="o" :value="o">{{ o }}</option>
-      </select>
+      </USelect>
       <div v-else-if="f.kind === 'multi'" class="row" style="gap: 6px">
         <label v-for="o in f.options ?? []" :key="o" class="small"><input type="checkbox" :checked="arr(f.name).includes(o)" @change="toggle(f.name, o)" /> {{ o }}</label>
       </div>

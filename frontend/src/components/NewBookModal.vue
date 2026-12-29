@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { useWorldStore } from '@/stores/world'
 
 const show = defineModel<boolean>('show', { required: true })
@@ -30,7 +31,7 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 480px" @submit.prevent="submit">
         <h2>新建书</h2>
@@ -44,5 +45,5 @@ async function submit() {
         </div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

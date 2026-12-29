@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // YAML 查看 / 下载 / 上传（演示页 yamlModal）。GET /schemas/{t}/yaml、GET /schemas/yaml、POST /schemas/yaml。
 import { ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import { errText } from './util'
 import type { SchemaReport } from './types'
@@ -66,13 +67,13 @@ async function pick(ev: Event) {
 </script>
 
 <template>
-  <NModal v-model:show="show">
+  <UModal v-model:show="show">
     <div class="card" style="width: 720px; max-width: 94vw" role="dialog" aria-label="设定类型 YAML">
       <div class="row">
         <h3 style="margin: 0">{{ scope === 'all' || !type ? '全部类型 · schemas.yaml' : `${type}.yaml` }}</h3>
-        <select v-if="type" v-model="scope" class="btn" style="margin-left: auto" aria-label="范围">
+        <USelect v-if="type" v-model="scope" inline style="margin-left: auto" aria-label="范围">
           <option value="one">当前类型</option><option value="all">全部类型</option>
-        </select>
+        </USelect>
       </div>
       <p v-if="err" class="err-text" role="alert">{{ err }}</p>
       <textarea v-model="text" class="input mono" rows="16" spellcheck="false" :disabled="loading || !canWrite" style="margin-top: 8px; white-space: pre; font-size: 12px" aria-label="YAML 内容" />
@@ -93,5 +94,5 @@ async function pick(ev: Event) {
         <button class="btn sm" @click="show = false">关闭</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 </template>

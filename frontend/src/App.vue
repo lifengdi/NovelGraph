@@ -17,6 +17,14 @@ const overrides = computed<GlobalThemeOverrides>(() => ({
     bodyColor: ui.dark ? '#0f1720' : '#f5f6f8',
   },
   Card: { borderRadius: '10px' },
+  Select: {
+    peers: {
+      InternalSelection: { borderRadius: '8px', heightMedium: '34px', heightSmall: '28px' },
+      InternalSelectMenu: ui.dark
+        ? { color: '#16202b', borderRadius: '10px', optionColorPending: 'rgba(63,154,128,.16)', optionColorActive: 'rgba(63,154,128,.26)', optionTextColorActive: '#6fd0b3' }
+        : { borderRadius: '10px', optionColorPending: 'rgba(47,111,94,.08)', optionColorActive: 'rgba(47,111,94,.14)', optionTextColorActive: '#2f6f5e' },
+    },
+  },
 }))
 </script>
 

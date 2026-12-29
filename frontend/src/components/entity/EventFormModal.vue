@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
+import USelect from '@/components/ui/USelect.vue'
 // ＋经历：事件（章节、标题、说明）+ 参与者（设定 + 角色）；对照 demo/app5.js newEvent。
 import { reactive, ref, watch } from 'vue'
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import EntityPicker from '../EntityPicker.vue'
@@ -50,13 +52,13 @@ async function submit() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false">
+  <UModal v-model:show="show" :mask-closable="false">
     <div>
       <form class="card" style="width: 560px" @submit.prevent="submit">
         <h2>添加经历 · {{ entity.name }}</h2>
         <label class="field">
           <span>第几章 *（《{{ world.book?.name }}》）</span>
-          <select v-model="form.chapter_id" class="input"><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></select>
+          <USelect v-model="form.chapter_id"><option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}</option></USelect>
         </label>
         <label class="field"><span>发生了什么 *</span><input v-model="form.title" class="input" /></label>
         <label class="field"><span>说明</span><textarea v-model="form.summary" class="input" style="min-height: 56px" /></label>
@@ -74,5 +76,5 @@ async function submit() {
         <div class="row"><button class="btn pri" type="submit" :disabled="busy">保存</button><button class="btn" type="button" @click="show = false">取消</button></div>
       </form>
     </div>
-  </NModal>
+  </UModal>
 </template>

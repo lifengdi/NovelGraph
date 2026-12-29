@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import UModal from '@/components/ui/UModal.vue'
 // 只显示一次的备用码 / 恢复码：网格 + 复制 + "我已保存"。
-import { NModal, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 
 const show = defineModel<boolean>('show', { required: true })
 const props = defineProps<{ title: string; hint: string; codes: string[]; numbered?: boolean; cols?: number }>()
@@ -17,7 +18,7 @@ async function copy() {
 </script>
 
 <template>
-  <NModal v-model:show="show" :mask-closable="false" :close-on-esc="false">
+  <UModal v-model:show="show" :mask-closable="false" dirty dirty-text="这些码只显示这一次，确定关闭吗？请确认已经保存。">
     <div class="card" style="width: 520px" role="dialog" :aria-label="title">
       <h3>{{ title }}</h3>
       <p class="small">{{ hint }}</p>
@@ -29,7 +30,7 @@ async function copy() {
         <button class="btn pri" @click="show = false">我已保存</button>
       </div>
     </div>
-  </NModal>
+  </UModal>
 </template>
 
 <style scoped>

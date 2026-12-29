@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import USelect from '@/components/ui/USelect.vue'
 // 检索：一个搜索框，结果分组 设定 / 章节 / 语义命中；入口：顶栏 ⌘K（回车跳到这里，带 ?q=）。疑似重复列表：GET /duplicates。
 // 加密正文：服务端只有密文，这里不做解密索引，提示去 AI 助手的"正文检索"。
 import { computed, onMounted, ref, watch } from 'vue'
@@ -67,7 +68,7 @@ const mk = (s: string | null) => {
     <h2>检索</h2>
     <form class="row" style="margin-bottom: 14px" @submit.prevent="submit">
       <input v-model="q" class="input" style="max-width: 460px" placeholder="搜索设定、章节、意思相近的内容……" autofocus />
-      <select v-model="type" class="input" style="width: 130px" aria-label="限定类型"><option value="">所有类型</option><option v-for="s in sch.schemas" :key="s.type_name" :value="s.type_name">{{ s.type_name }}</option></select>
+      <USelect v-model="type" style="width: 130px" aria-label="限定类型"><option value="">所有类型</option><option v-for="s in sch.schemas" :key="s.type_name" :value="s.type_name">{{ s.type_name }}</option></USelect>
       <button class="btn pri" type="submit" :disabled="busy">搜索</button>
       <button class="btn" type="button" @click="loadDups">疑似重复设定</button>
     </form>
