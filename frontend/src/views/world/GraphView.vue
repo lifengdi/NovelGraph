@@ -401,7 +401,7 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
 .hud.tl { left: 12px; top: 12px; }
 .hud.zoom { left: 12px; top: 50px; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
 .hud.zoom .btn { width: 28px; padding: 0; }
-.empty-tip { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; box-shadow: var(--shadow); max-width: 360px; }
+.empty-tip { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; box-shadow: var(--shadow); max-width: 360px; }
 .panel { position: absolute; right: 12px; top: 12px; bottom: 56px; width: 280px; padding: 14px; font-size: 13px; overflow: auto; box-shadow: var(--shadow); }
 .summary { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .sec { margin: 14px 0 6px; font-weight: 600; font-size: 12px; color: var(--muted); letter-spacing: .5px; border-top: 1px solid var(--line); padding-top: 10px; }

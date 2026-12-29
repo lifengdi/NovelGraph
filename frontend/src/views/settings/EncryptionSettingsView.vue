@@ -13,6 +13,7 @@ import SettingsFrame from '@/components/fd/B/SettingsFrame.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SafetyGrantDialog from '@/components/fd/A/SafetyGrantDialog.vue'
+import DecryptPanel from '@/components/fd/A/DecryptPanel.vue'
 import { errText } from '@/components/fd/B/util'
 import { grantSelf, memberKeyState, type MemberEx } from '@/components/fd/A/keys'
 import { beginRotation, cancelRotation, fetchTodo, finishRotation, reencryptAll, RotationError, todoCount, wrapNewKeyForMembers, type Progress, type Todo } from '@/components/fd/A/rotation'
@@ -66,9 +67,15 @@ const toggleBusy = ref(false)
 const toggleBlock = computed(() => {
   if (!isOwner.value) return '只有所有者能改'
   if (w.value?.rotation || w.value?.rotation_required) return '要先完成密钥轮换'
-  if (hasBodies.value) return '世界里已经有正文，不能再切换（只有还没有任何正文时才能改）'
+  if (w.value?.decryption) return '正在关闭正文加密'
+  if (hasBodies.value) return encrypted.value ? '已有正文：用下面的「关闭正文加密…」逐章解密后关闭' : '世界里已经有正文，不能再开启加密（请新建加密世界）'
   return ''
 })
+async function onDecryptChanged() {
+  await world.loadWorlds()
+  await refreshWorld()
+  await loadMembers()
+}
 async function toggleBody() {
   const cur = w.value!
   toggleBusy.value = true
@@ -335,7 +342,8 @@ const parts = computed(() => {
             <button class="btn sm" style="margin-left: 8px" :disabled="!!toggleBlock" :title="toggleBlock" data-test="toggle-body" @click="showToggle = true">
               {{ encrypted ? '关闭加密' : '开启加密' }}
             </button>
-            <div class="small muted">只有世界里还没有任何正文时才能切换；关闭后云端可检索正文。{{ toggleBlock ? '（现在：' + toggleBlock + '）' : '' }}</div>
+            <div class="small muted">还没有正文时可以直接切换；关闭后云端可检索正文。{{ toggleBlock ? '（现在：' + toggleBlock + '）' : '' }}</div>
+            <DecryptPanel v-if="w && isOwner && encrypted && (hasBodies || w.decryption)" :world="w" :has-bodies="hasBodies" @changed="onDecryptChanged" />
           </div>
 
           <div>大纲、章纲、隐藏设定</div>

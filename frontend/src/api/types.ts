@@ -30,6 +30,8 @@ export interface World {
   key_version: number
   rotation: WorldRotation | null
   rotation_required: boolean
+  /** 正在关闭正文加密（迁移 012）：{started_by, started_at} */
+  decryption?: { started_by: string; started_at: string } | null
   version: number
   role: Role
   n_books?: number
