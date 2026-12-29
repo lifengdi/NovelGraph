@@ -164,7 +164,7 @@ else
   say "已安装，执行升级（版本 ${VER}）"
   if [ "$BACKUP" = 1 ] && dc ps --status running --services 2>/dev/null | grep -q '^cron$'; then
     say "升级前备份数据库"
-    scripts/backup-now.sh >/dev/null 2>&1 && say "备份完成（在 objects 数据卷 backups/ 下）" || warn "备份没有成功，继续升级（可以 Ctrl+C 中止）"
+    scripts/backup-now.sh </dev/null >/dev/null 2>&1 && say "备份完成（在 objects 数据卷 backups/ 下）" || warn "备份没有成功，继续升级（可以 Ctrl+C 中止）"
   fi
 fi
 
@@ -182,7 +182,7 @@ fi
 
 # ---------- 构建、迁移、启动 ----------
 say "构建镜像、迁移数据库、启动服务（首次构建需要几分钟）"
-scripts/upgrade.sh
+scripts/upgrade.sh </dev/null
 
 SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-)
 PORT=$(grep -E '^HTTPS_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')
@@ -205,7 +205,7 @@ chmod +x "$BIN/$NAME"
 case ":$PATH:" in *":$BIN:"*) ;; *) warn "$BIN 不在 PATH 里，管理命令请用全路径 $BIN/$NAME";; esac
 
 if [ "$FRESH" = 1 ]; then
-  TOKEN=$(dc exec -T app cat /data/setup/setup-token 2>/dev/null || true)
+  TOKEN=$(dc exec -T app cat /data/setup/setup-token </dev/null 2>/dev/null || true)
   cat <<MSG
 
 安装完成。

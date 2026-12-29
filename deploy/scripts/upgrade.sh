@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"; need_env
 if [ "${1:-}" = "--pull" ]; then "${DC[@]}" pull --ignore-buildable 2>/dev/null || "${DC[@]}" pull; else "${DC[@]}" build; fi
 if grep -q '@db:5432/' .env; then "${DC[@]}" up -d --wait db; fi
-"${DC[@]}" --profile ops run --rm migrate
+"${DC[@]}" --profile ops run --rm -T migrate </dev/null
 # app：先起新容器再换，gunicorn 多 worker；网关与 cron 单实例，直接重建
 "${DC[@]}" up -d --no-deps --wait app
 "${DC[@]}" up -d --no-deps ws-gateway cron
