@@ -21,7 +21,7 @@ const w = computed(() => route.params.world as string)
 const PAGE = 60
 const curType = ref<string>((route.query.type as string) || '')
 const kw = ref((route.query.q as string) || '')
-const tag = ref('')
+const tag = ref((route.query.tag as string) || '')
 const onlyBook = ref(false)
 const rows = ref<EntityRow[]>([])
 const counts = ref<Record<string, number>>({})
@@ -69,6 +69,13 @@ watch(kw, () => {
 })
 watch(() => route.query.new, (v) => v && openForm(curType.value))
 watch(curType, () => (tag.value = ''))
+// 分类、标签、关键字写进地址栏（replace，不增加历史），从详情页返回时停在原来的分类
+watch([curType, tag, kw], () => {
+  const q = { ...route.query, type: curType.value || undefined, tag: tag.value || undefined, q: kw.value.trim() || undefined }
+  delete (q as Record<string, unknown>).new
+  void router.replace({ query: q })
+})
+watch(() => route.query.type, (t) => { if ((t ?? '') !== curType.value) curType.value = (t as string) || '' })
 
 function openForm(t?: string) {
   if (!canWrite.value) return // ?new= 链接或 ⌘N 进来时，只读成员也不弹新建

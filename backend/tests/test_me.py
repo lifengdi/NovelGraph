@@ -49,3 +49,31 @@ async def test_me_delete_request_cancel(admin):
     assert (await u.delete("/me/delete")).status_code == 200
     assert (await u.get("/me/delete")).json() == {"pending": None}
     assert (await u.post("/me/delete", json={"password": pw})).status_code == 200
+
+
+async def test_disable_passphrase(admin):
+    import base64
+    import uuid as _u
+    from conftest import make_user
+    b = lambda n: base64.b64encode(b"k" * n).decode()  # noqa: E731
+    u = await make_user(admin, f"np{_u.uuid4().hex[:6]}")
+    kp = {"ecdh_pub": b(65), "sign_pub": b(65), "private_cipher": b(40), "private_nonce": b(12), "kdf_salt": b(16), "kdf_params": {},
+          "recovery_cipher": b(40), "recovery_nonce": b(12), "recovery_salt": b(16), "recovery_kdf": {}}
+    assert (await u.post("/me/keypair", json=kp)).status_code == 200
+    name = u.headers.get("x-user") or None
+    w = (await u.post("/worlds", json={"name": "密", "encrypt_body": True})).json()["id"]
+    uid = (await u.get("/auth/session")).json()["user"]["id"]
+    r = await u.post(f"/worlds/{w}/keys", json={"user_id": uid, "key_version": 1, "recipient_key_no": 1, "ephemeral_pub": b(65), "wrapped_dek": b(40),
+                                               "wrapper_key_no": 1, "wrapper_fingerprint": "x", "signature": b(64)})
+    assert r.status_code == 200, r.text
+    r = await u.post("/me/keypair/disable", json={"password": "wrong"})
+    assert r.status_code == 409 and r.json()["code"] == "encrypted_worlds"
+    await u.delete(f"/worlds/{w}/keys/{uid}")
+    assert (await u.post("/me/keypair/disable", json={"password": "wrong-password"})).status_code == 401
+    pw = (await u.get("/auth/session")).json()["user"]["username"] + "-password-1"
+    assert (await u.post("/me/keypair/disable", json={"password": pw})).status_code == 200
+    s = (await u.get("/auth/session")).json()
+    assert s["has_keypair"] is False
+    assert (await u.get("/me/settings")).json()["prefs"]["no_encryption"] is True
+    r = await u.post("/me/keypair", json=kp)          # 以后可以重新设置，编号 +1
+    assert r.status_code == 200 and r.json()["key_no"] == 2

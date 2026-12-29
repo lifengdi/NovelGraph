@@ -33,6 +33,30 @@ onMounted(async () => {
   }
 })
 
+// ---- 关闭加密口令 ----
+const offPw = ref('')
+const offBusy = ref(false)
+const offErr = ref('')
+const offWorlds = ref<{ id: string; name: string }[]>([])
+async function disablePass() {
+  offBusy.value = true
+  offErr.value = ''
+  offWorlds.value = []
+  try {
+    await api.post('/me/keypair/disable', { password: offPw.value }, { quiet: true })
+    ring.lock()
+    await session.load()
+    offPw.value = ''
+    msg.success('已关闭加密口令：以后登录不用再解锁')
+  } catch (e) {
+    const err = e as { code?: string; details?: { worlds?: { id: string; name: string }[] } }
+    if (err.code === 'encrypted_worlds') offWorlds.value = err.details?.worlds ?? []
+    offErr.value = errText(e)
+  } finally {
+    offBusy.value = false
+  }
+}
+
 // ---- 修改加密口令 ----
 const oldP = ref('')
 const newP = ref('')
@@ -165,6 +189,19 @@ async function rotate() {
         <h3 style="color: var(--err)">更换密钥对</h3>
         <p class="small">生成全新的密钥对（新的安全码）。<b>别人给你授权过的所有世界密钥会立即失效</b>：你要请每个世界的所有者核对新安全码后重新授权，在那之前这些世界的正文打不开。只有怀疑私钥泄露时才需要这样做；只是忘记口令请用恢复码。</p>
         <button class="btn sm" style="color: var(--err)" data-testid="rotate" @click="((showRot = true), (rotErr = ''))">更换密钥对…</button>
+      </div>
+
+      <div class="card" style="margin-top: 12px">
+        <h3>关闭加密口令</h3>
+        <p class="small muted">关闭后登录不用再解锁，只能使用不加密的世界。要求你在任何加密世界里都没有正文密钥：先在这些世界的「世界设置 → 加密」里关闭正文加密，或退出这些世界。以后可以随时重新设置。</p>
+        <div class="row">
+          <input v-model="offPw" class="input" type="password" placeholder="输入登录密码确认" style="width: 220px" autocomplete="current-password" />
+          <button class="btn sm" :disabled="!offPw || offBusy" @click="disablePass">{{ offBusy ? '处理中…' : '关闭加密口令' }}</button>
+        </div>
+        <div v-if="offErr" class="err-text" style="margin-top: 6px">{{ offErr }}</div>
+        <ul v-if="offWorlds.length" class="small" style="margin: 4px 0 0; padding-left: 18px">
+          <li v-for="x in offWorlds" :key="x.id"><a href="#" @click.prevent="router.push({ name: 'settings-encryption', params: { world: x.id } })">{{ x.name }}</a></li>
+        </ul>
       </div>
     </template>
 

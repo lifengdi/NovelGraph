@@ -348,9 +348,10 @@ async def get_keypair(p: Principal = Depends(principal)):
 async def create_keypair(body: KeypairIn, request: Request, p: Principal = Depends(principal)):
     """首次设置加密口令：上传公钥与两份私钥密文。换密钥对（怀疑泄露）也走这里，key_no + 1【R22】。"""
     async with db.tx("auth", p.user_id) as c:
-        no = await db.scalar(c, "SELECT coalesce(max(key_no), 0) + 1 FROM user_public_key WHERE user_id = :u", u=p.user_id)
-        if no > 1:
+        if await db.scalar(c, "SELECT 1 FROM user_keypair WHERE user_id = :u", u=p.user_id):
             raise ApiError(409, "exists", "已有密钥对；更换密钥对请用 /me/keypair/rotate")
+        # 以前关闭过加密口令：公钥只增不改，新密钥对用下一个编号
+        no = await db.scalar(c, "SELECT coalesce(max(key_no), 0) + 1 FROM user_public_key WHERE user_id = :u", u=p.user_id)
         fp = await _insert_keypair(c, p.user_id, no, body)
         await _audit(c, "keypair.create", str(no), request)
     return {"key_no": no, "fingerprint": fp}
@@ -596,3 +597,24 @@ async def register(body: RegisterIn, request: Request, response: Response):
 
 def sysconf_true(v: Any) -> bool:
     return v is True
+
+
+
+# ---------------- 关闭加密口令 ----------------
+@router.post("/me/keypair/disable")
+async def disable_keypair(body: ReauthIn, request: Request, p: Principal = Depends(principal)):
+    """删除私钥密文，以后登录不用再解锁。前提：你在任何加密世界里都没有正文密钥（否则会永远读不了那些正文）。
+    公钥保留（只增不改，用于验旧签名）。以后可以重新设置加密口令（新的密钥对）。"""
+    async with db.tx("app", p.user_id) as c:
+        worlds = await db.rows(c, """SELECT DISTINCT w.id, w.name FROM world_key k JOIN world w ON w.id = k.world_id
+                                     WHERE k.user_id = app_uid() AND w.encrypt_body AND w.deleted_at IS NULL""")
+    if worlds:
+        raise ApiError(409, "encrypted_worlds", "你还持有这些加密世界的正文密钥：先关闭它们的正文加密，或退出这些世界", {"worlds": worlds})
+    async with db.tx("auth", p.user_id) as c:
+        await _reauth(c, p.user_id, body.password, body.code)
+        await db.execute(c, "DELETE FROM user_keypair WHERE user_id = :u", u=p.user_id)
+        await _audit(c, "passphrase.disable", p.username, request)
+    async with db.tx("app", p.user_id) as c:
+        await db.execute(c, """INSERT INTO user_setting (user_id, prefs) VALUES (app_uid(), '{"no_encryption": true}')
+                               ON CONFLICT (user_id) DO UPDATE SET prefs = user_setting.prefs || '{"no_encryption": true}', updated_at = now()""")
+    return {"ok": True}
