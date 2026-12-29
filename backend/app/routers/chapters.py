@@ -220,7 +220,8 @@ def _b64(s: str | None, what: str) -> bytes | None:
 async def put_body(w: uuid.UUID, cid: uuid.UUID, body: BodyIn, version: int = Depends(version_header),
                    c: AsyncConnection = Depends(conn)):
     await require_role(c, w, "editor")
-    encrypt = await db.scalar(c, "SELECT encrypt_body FROM world WHERE id = :w", w=w)
+    # 解除加密进行中（decryption 不为空）时按明文处理：浏览器把解密后的正文以 body_plain 上传
+    encrypt = await db.scalar(c, "SELECT encrypt_body AND decryption IS NULL FROM world WHERE id = :w", w=w)
     cur = await db.one(c, f"SELECT {SEL}, body_cipher, body_plain FROM chapter WHERE world_id = :w AND id = :id AND deleted_at IS NULL",
                        w=w, id=cid)
     if not cur:

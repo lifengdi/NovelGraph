@@ -19,7 +19,7 @@ router = APIRouter(tags=["worlds"])
 
 WORLD = crud.Resource("world", ["name", "description", "genre", "calendar", "settings", "encrypt_body"], label="世界",
                       read_cols=["id", "name", "description", "genre", "calendar", "settings", "encrypt_body", "key_version",
-                                 "rotation", "rotation_required", "dict_rev", "version", "created_at", "updated_at", "archived_at"])
+                                 "rotation", "rotation_required", "decryption", "dict_rev", "version", "created_at", "updated_at", "archived_at"])
 
 
 async def audit(c: AsyncConnection, action: str, target: str | None = None, request: Request | None = None) -> None:
@@ -453,3 +453,100 @@ async def cancel_purge(w: uuid.UUID, jid: uuid.UUID, request: Request, c: AsyncC
         await db.execute(c, "UPDATE world SET archived_at = NULL WHERE id = :w", w=w)
     await audit(c, "world.delete_cancel", str(w), request)
     return {"ok": True}
+
+
+# ---------------- 关闭正文加密（解除加密，迁移 012）----------------
+@router.post("/worlds/{w}/decrypt/begin")
+async def decrypt_begin(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    await db.execute(c, "SELECT begin_decrypt(:w)", w=w)
+    return {"ok": True}
+
+
+@router.post("/worlds/{w}/decrypt/cancel")
+async def decrypt_cancel(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    await db.execute(c, "SELECT cancel_decrypt(:w)", w=w)
+    return {"ok": True}
+
+
+@router.post("/worlds/{w}/decrypt/finish")
+async def decrypt_finish(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    await db.execute(c, "SELECT finish_decrypt(:w)", w=w)
+    await db.execute(c, "SELECT pg_notify('key_rotated', :w)", w=str(w))     # 让在线 Worker 丢掉这个世界的密钥与本地密文索引
+    return {"ok": True}
+
+
+@router.get("/worlds/{w}/decrypt/todo")
+async def decrypt_todo(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
+    """还剩哪些密文没转成明文（断点续做）。"""
+    await require_role(c, w, "owner")
+    st = await db.one(c, "SELECT encrypt_body, decryption, key_version FROM world WHERE id = :w", w=w)
+    return {
+        **st,
+        "chapters": await db.rows(c, """SELECT id, book_id, no, title, version, body_rev, key_version FROM chapter
+                                        WHERE world_id = :w AND body_cipher IS NOT NULL AND deleted_at IS NULL ORDER BY book_id, no""", w=w),
+        "deleted_chapters": await db.rows(c, "SELECT id, version, body_rev, key_version, book_id FROM chapter WHERE world_id = :w AND body_cipher IS NOT NULL AND deleted_at IS NOT NULL", w=w),
+        "revisions": await db.rows(c, """SELECT chapter_id, version, key_version FROM chapter_revision
+                                         WHERE world_id = :w AND body_cipher IS NOT NULL ORDER BY chapter_id, version LIMIT 5000""", w=w),
+        "events": await db.rows(c, "SELECT id, summary_key_version AS key_version FROM event WHERE world_id = :w AND summary_cipher IS NOT NULL", w=w),
+        "states": await db.rows(c, """SELECT entity_id, chapter_id, note_key_version AS key_version FROM entity_state
+                                      WHERE world_id = :w AND note_cipher IS NOT NULL""", w=w),
+    }
+
+
+@router.get("/worlds/{w}/decrypt/cipher/{kind}/{a}")
+async def decrypt_get_cipher(w: uuid.UUID, kind: str, a: str, b: str | None = None, c: AsyncConnection = Depends(conn)):
+    """取单个密文给浏览器解密：kind = chapter（a=章节 id，含已删除的）/ revision（a=章节 id，b=版本）/ event / state（a=实体 id，b=章节 id）。"""
+    await require_role(c, w, "owner")
+    q = {
+        "chapter": "SELECT body_cipher AS cipher, body_nonce AS nonce, key_version, book_id, body_rev FROM chapter WHERE world_id = :w AND id = CAST(:a AS uuid)",
+        "revision": "SELECT body_cipher AS cipher, body_nonce AS nonce, key_version FROM chapter_revision WHERE world_id = :w AND chapter_id = CAST(:a AS uuid) AND version = CAST(:b AS int)",
+        "event": "SELECT summary_cipher AS cipher, summary_nonce AS nonce, summary_key_version AS key_version, summary FROM event WHERE world_id = :w AND id = CAST(:a AS uuid)",
+        "state": "SELECT note_cipher AS cipher, note_nonce AS nonce, note_key_version AS key_version, note FROM entity_state WHERE world_id = :w AND entity_id = CAST(:a AS uuid) AND chapter_id = CAST(:b AS uuid)",
+    }.get(kind)
+    if not q:
+        raise not_found("类型")
+    r = await db.one(c, q, w=w, a=a, b=b)
+    if not r:
+        raise not_found("密文")
+    return _wk(r)
+
+
+class PlainIn(BaseModel):
+    text: str
+    body_hash: str | None = None
+    word_count: int | None = None
+
+
+@router.put("/worlds/{w}/decrypt/{kind}/{a}")
+async def decrypt_put_plain(w: uuid.UUID, kind: str, a: str, body: PlainIn, b: str | None = None, c: AsyncConnection = Depends(conn)):
+    """写回明文：chapter（含已删除章节，正文与版本号不变以外只换存储形式）/ revision / event（AI 摘要并入 summary）/ state（并入 note）。"""
+    await require_role(c, w, "owner")
+    if not await db.scalar(c, "SELECT decryption IS NOT NULL FROM world WHERE id = :w", w=w):
+        raise ApiError(409, "invalid_state", "没有在解除加密")
+    if kind == "chapter":
+        from .chapters import _tsv
+        ch = await db.one(c, "SELECT title, outline FROM chapter WHERE world_id = :w AND id = CAST(:a AS uuid)", w=w, a=a)
+        if not ch:
+            raise not_found("章节")
+        tsv = await _tsv(c, w, ch["title"], ch["outline"], body.text)     # 明文世界的正文可以在云端检索
+        n = await db.execute(c, """UPDATE chapter SET body_plain = :t, body_cipher = NULL, body_nonce = NULL, key_version = NULL,
+                                          body_hash = coalesce(:h, body_hash), word_count = coalesce(:wc, word_count),
+                                          search_tsv = to_tsvector('simple', :tsv)
+                                   WHERE world_id = :w AND id = CAST(:a AS uuid) AND body_cipher IS NOT NULL""",
+                             t=body.text, h=body.body_hash, wc=body.word_count, tsv=tsv, w=w, a=a)
+    elif kind == "revision":
+        n = await db.execute(c, """UPDATE chapter_revision SET body_plain = :t, body_cipher = NULL, body_nonce = NULL, key_version = NULL
+                                   WHERE world_id = :w AND chapter_id = CAST(:a AS uuid) AND version = CAST(:b AS int) AND body_cipher IS NOT NULL""",
+                             t=body.text, w=w, a=a, b=b)
+    elif kind == "event":
+        n = await db.execute(c, """UPDATE event SET summary = CASE WHEN coalesce(summary, '') = '' THEN :t ELSE summary || E'\n' || :t END,
+                                          summary_cipher = NULL, summary_nonce = NULL, summary_key_version = NULL
+                                   WHERE world_id = :w AND id = CAST(:a AS uuid) AND summary_cipher IS NOT NULL""", t=body.text, w=w, a=a)
+    elif kind == "state":
+        n = await db.execute(c, """UPDATE entity_state SET note = CASE WHEN coalesce(note, '') = '' THEN :t ELSE note || E'\n' || :t END,
+                                          note_cipher = NULL, note_nonce = NULL, note_key_version = NULL
+                                   WHERE world_id = :w AND entity_id = CAST(:a AS uuid) AND chapter_id = CAST(:b AS uuid) AND note_cipher IS NOT NULL""",
+                             t=body.text, w=w, a=a, b=b)
+    else:
+        raise not_found("类型")
+    return {"ok": True, "updated": n}
