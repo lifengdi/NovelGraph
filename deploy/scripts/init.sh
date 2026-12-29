@@ -3,7 +3,7 @@
 # 用法：scripts/init.sh --domain novel.example.com [--selfhost] [--db-host HOST] [--local]
 #   --selfhost  使用 compose 自带数据库（连接串指向 db:5432）
 #   --db-host   托管库私网地址（默认 db；托管库还需自行补 ?sslmode=verify-full，并先建库）
-#   --local     本机试验：域名 localhost，端口绑 127.0.0.1:8080/8443
+#   --local     本机试验：域名 localhost，端口绑 127.0.0.1:18680/18643
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DOMAIN=novel.example.com; DBHOST=db; SELF=0; LOCAL=0
@@ -29,7 +29,7 @@ sed -e "s|^SITE_ADDRESS=.*|SITE_ADDRESS=$DOMAIN|" \
     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$P_SU|" \
     .env.example > .env
 if [ "$LOCAL" = 1 ]; then
-  sed -i.bak -e "s|^HTTP_BIND=.*|HTTP_BIND=127.0.0.1:8080|" -e "s|^HTTPS_BIND=.*|HTTPS_BIND=127.0.0.1:8443|" .env && rm -f .env.bak
+  sed -i.bak -e "s|^HTTP_BIND=.*|HTTP_BIND=127.0.0.1:18680|" -e "s|^HTTPS_BIND=.*|HTTPS_BIND=127.0.0.1:18643|" .env && rm -f .env.bak
 fi
 sed -e "s|postgres:CHANGE_ME@db:5432|postgres:$P_SU@$DBHOST:5432|" \
     -e "s|novel_migrator:CHANGE_ME@db:5432|novel_migrator:$P_MIG@$DBHOST:5432|" \

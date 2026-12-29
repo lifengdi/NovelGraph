@@ -12,7 +12,7 @@
 curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
 # 本机试用
 curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --local
-# 前面已有 Nginx（Nginx 管证书，转发到 127.0.0.1:8080，配置见 deploy/nginx.conf.example）
+# 前面已有 Nginx（Nginx 管证书，转发到 127.0.0.1:18680，配置见 deploy/nginx.conf.example）
 curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost --behind-nginx
 # 使用已有 PostgreSQL
 curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --db-host 10.0.0.5

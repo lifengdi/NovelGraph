@@ -28,7 +28,7 @@
 cd deploy
 scripts/init.sh --domain novel.example.com --selfhost
 #   托管库：scripts/init.sh --domain novel.example.com --db-host <私网地址>（见第 3 节）
-#   本机试验：scripts/init.sh --local --selfhost（localhost，端口 127.0.0.1:8080/8443）
+#   本机试验：scripts/init.sh --local --selfhost（localhost，端口 127.0.0.1:18680/18643）
 ```
 
 `init.sh` 生成 `.env`（运行时变量）和 `.env.ops`（仅 migrate/restore-drill 使用的超级用户与 migrator 连接串、角色密码），权限 600，已存在不覆盖。变量说明见 `.env.example`。必改/必看：
@@ -127,8 +127,8 @@ Nginx 管域名和证书，Caddy 只走 HTTP 并只绑本机。示例配置见 `
 
 ```
 SITE_ADDRESS=:80
-HTTP_BIND=127.0.0.1:8080
-HTTPS_BIND=127.0.0.1:8443
+HTTP_BIND=127.0.0.1:18680
+HTTPS_BIND=127.0.0.1:18643
 UPSTREAM_PROXIES=172.16.0.0/12
 ```
 

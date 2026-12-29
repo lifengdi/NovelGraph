@@ -11,12 +11,12 @@
 #   --domain HOST    站点域名（首次安装必填，交互终端下会询问）；本机试用用 --local
 #   --selfhost       使用自带 PostgreSQL 容器（默认）
 #   --db-host HOST   使用已有的 PostgreSQL（私网地址）；需先建好空库 novelgraph
-#   --behind-nginx   前面已有 Nginx：Caddy 只走 HTTP 并绑 127.0.0.1:8080（可用 --http-port 改），证书由 Nginx 管
-#   --local          本机试用：域名 localhost，端口 127.0.0.1:8080 / 8443
+#   --behind-nginx   前面已有 Nginx：Caddy 只走 HTTP 并绑 127.0.0.1:18680（可用 --http-port 改），证书由 Nginx 管
+#   --local          本机试用：域名 localhost，端口 127.0.0.1:18680 / 18643
 #   --ref REF        安装的分支、标签或提交（默认 master）
 #   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
-#   --http-port N    HTTP 端口（默认 80；--local 为 8080）
-#   --https-port N   HTTPS 端口（默认 443；--local 为 8443）
+#   --http-port N    HTTP 端口（默认 80；--local 为 18680）
+#   --https-port N   HTTPS 端口（默认 443；--local 为 18643）
 #   --no-backup      升级前不做备份
 #   --uninstall      停止并删除容器（保留数据卷和配置；要连数据一起删用 --purge）
 #   --purge          与 --uninstall 一起用：同时删除数据卷（数据库、备份、证书），不可恢复
@@ -138,8 +138,8 @@ if [ "$FRESH" = 1 ]; then
   [ -n "$HTTPS_PORT" ] && sed -i.bak "s|^HTTPS_BIND=.*|HTTPS_BIND=$BIND:$HTTPS_PORT|" .env
   rm -f .env.bak
   if [ "$PROXY" = 1 ]; then
-    sed -i.bak -e "s|^SITE_ADDRESS=.*|SITE_ADDRESS=:80|" -e "s|^HTTP_BIND=.*|HTTP_BIND=127.0.0.1:${HTTP_PORT:-8080}|" \
-        -e "s|^HTTPS_BIND=.*|HTTPS_BIND=127.0.0.1:${HTTPS_PORT:-8443}|" -e "s|^UPSTREAM_PROXIES=.*|UPSTREAM_PROXIES=172.16.0.0/12|" .env && rm -f .env.bak
+    sed -i.bak -e "s|^SITE_ADDRESS=.*|SITE_ADDRESS=:80|" -e "s|^HTTP_BIND=.*|HTTP_BIND=127.0.0.1:${HTTP_PORT:-18680}|" \
+        -e "s|^HTTPS_BIND=.*|HTTPS_BIND=127.0.0.1:${HTTPS_PORT:-18643}|" -e "s|^UPSTREAM_PROXIES=.*|UPSTREAM_PROXIES=172.16.0.0/12|" .env && rm -f .env.bak
     grep -q '^UPSTREAM_PROXIES=' .env || echo "UPSTREAM_PROXIES=172.16.0.0/12" >> .env
   fi
   sed -i.bak "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$PROJECT|" .env && rm -f .env.bak
