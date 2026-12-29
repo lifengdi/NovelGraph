@@ -17,7 +17,7 @@
 #   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
 #   --http-port N    HTTP 端口（默认 80；--local 为 18680）
 #   --https-port N   HTTPS 端口（默认 443；--local 为 18643）
-#   --cn             国内网络：构建镜像时用阿里云 / 清华 / npmmirror 的源（pip、npm、apt），首次安装会写进 .env
+#   --cn             国内网络：构建镜像时用阿里云 / npmmirror 的源（pip、npm、apk），首次安装会写进 .env
 #   --no-backup      升级前不做备份
 #   --uninstall      停止并删除容器（保留数据卷和配置；要连数据一起删用 --purge）
 #   --purge          与 --uninstall 一起用：同时删除数据卷（数据库、备份、证书），不可恢复
@@ -170,16 +170,18 @@ else
   fi
 fi
 
+# 旧版用 Debian（APT_MIRROR），现在是 Alpine（APK_MIRROR）：配过国内 apt 源的沿用国内 apk 源
+if grep -qE '^APT_MIRROR=.+' .env && ! grep -qE '^APK_MIRROR=.+' .env; then CN=1; fi
 # 国内源：写进 .env（已有值不覆盖）；没配过国内源且 pypi.org 不通时自动启用
 if [ "$CN" = 0 ] && ! grep -qE '^PIP_INDEX_URL=.+' .env && ! curl -fsS --max-time 5 -o /dev/null https://pypi.org/simple/pip/ 2>/dev/null; then
-  warn "访问 pypi.org 很慢或不通，自动改用国内源（不想要就删掉 .env 里的 PIP_INDEX_URL、NPM_REGISTRY、APT_MIRROR）"; CN=1
+  warn "访问 pypi.org 很慢或不通，自动改用国内源（不想要就删掉 .env 里的 PIP_INDEX_URL、NPM_REGISTRY、APK_MIRROR）"; CN=1
 fi
 if [ "$CN" = 1 ]; then
   setv() { if grep -qE "^$1=.+" .env; then :; elif grep -qE "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else echo "$1=$2" >> .env; fi; }
   setv PIP_INDEX_URL https://mirrors.aliyun.com/pypi/simple/
   setv NPM_REGISTRY https://registry.npmmirror.com
-  setv APT_MIRROR https://mirrors.aliyun.com/debian
-  say "构建使用国内源（pip、apt：阿里云，npm：npmmirror）"
+  setv APK_MIRROR https://mirrors.aliyun.com/alpine
+  say "构建使用国内源（pip、apk：阿里云，npm：npmmirror）"
 fi
 
 # ---------- 构建、迁移、启动 ----------

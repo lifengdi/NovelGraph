@@ -37,7 +37,7 @@ novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 | `--behind-nginx` | 前面已有 Nginx：只走 HTTP 并绑 127.0.0.1:18680，证书由 Nginx 管 | 否 |
 | `--http-port N` | HTTP 端口 | 80（`--local`、`--behind-nginx` 为 18680） |
 | `--https-port N` | HTTPS 端口 | 443（`--local`、`--behind-nginx` 为 18643） |
-| `--cn` | 构建镜像用国内源：pip、apt 用阿里云，npm 用 npmmirror | 连不上 pypi.org 时自动开启 |
+| `--cn` | 构建镜像用国内源：pip、apk 用阿里云，npm 用 npmmirror | 连不上 pypi.org 时自动开启 |
 | `--dir DIR` | 安装目录 | root 为 `/opt/novelgraph`，普通用户为 `~/novelgraph` |
 | `--ref REF` | 安装的分支、标签或提交 | `master` |
 | `--repo URL` | 代码仓库；私有仓库用 SSH 地址，并先配好 SSH 访问 | `https://gitee.com/lifengdi/novel-graph.git` |

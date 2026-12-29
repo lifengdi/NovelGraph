@@ -14,7 +14,7 @@
 | `restore-drill` | profile `ops`：恢复演练 |
 | `db` | profile `selfhost`：`pgvector/pgvector:pg17`，只在内部网络，不映射端口 |
 
-镜像：`novelgraph/app`（`backend/Dockerfile`，python:3.12-slim-trixie，含 postgresql-client-17、age，非 root uid 10001）被 app/gateway/cron/migrate/restore-drill 共用；`novelgraph/caddy`（`deploy/Dockerfile.caddy`，node:22 + pnpm build → caddy:2）。
+镜像：`novelgraph/app`（`backend/Dockerfile`，python:3.12-alpine3.22，含 postgresql17-client、age，非 root uid 10001）被 app/gateway/cron/migrate/restore-drill 共用；`novelgraph/caddy`（`deploy/Dockerfile.caddy`，node:22 + pnpm build → caddy:2）。
 
 数据卷：`caddy_data`（证书）、`objects`（对象存储 `/data/objects`，导出和备份在这里）、`setup`（`/data/setup/setup-token`）、`pgdata`（仅自建库）。
 

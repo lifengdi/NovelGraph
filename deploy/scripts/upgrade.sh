@@ -10,10 +10,10 @@ build_images() {
   if buildx_ok; then "${DC[@]}" build && return; fi
   echo "（docker buildx 没有或低于 0.17，改用 docker build 构建）"
   envv() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
-  local ver pip apt npm; ver=${NG_VERSION:-$(envv NG_VERSION)}; ver=${ver:-1.0}
-  pip=$(envv PIP_INDEX_URL); apt=$(envv APT_MIRROR); npm=$(envv NPM_REGISTRY)
+  local ver pip apk npm; ver=${NG_VERSION:-$(envv NG_VERSION)}; ver=${ver:-1.0}
+  pip=$(envv PIP_INDEX_URL); apk=$(envv APK_MIRROR); npm=$(envv NPM_REGISTRY)
   local b=(docker build); docker buildx version >/dev/null 2>&1 || b=(env DOCKER_BUILDKIT=0 docker build)
-  "${b[@]}" -t "novelgraph/app:$ver" --build-arg "PIP_INDEX_URL=${pip:-https://pypi.org/simple}" --build-arg "APT_MIRROR=$apt" ../backend
+  "${b[@]}" -t "novelgraph/app:$ver" --build-arg "PIP_INDEX_URL=${pip:-https://pypi.org/simple}" --build-arg "APK_MIRROR=$apk" ../backend
   "${b[@]}" -t "novelgraph/caddy:$ver" -f Dockerfile.caddy --build-arg "RELEASE_VERSION=$ver" --build-arg "NPM_REGISTRY=${npm:-https://registry.npmjs.org}" ../frontend
 }
 if [ "${1:-}" = "--pull" ]; then "${DC[@]}" pull --ignore-buildable 2>/dev/null || "${DC[@]}" pull; else build_images; fi
