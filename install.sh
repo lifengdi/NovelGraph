@@ -11,6 +11,7 @@
 #   --domain HOST    站点域名（首次安装必填，交互终端下会询问）；本机试用用 --local
 #   --selfhost       使用自带 PostgreSQL 容器（默认）
 #   --db-host HOST   使用已有的 PostgreSQL（私网地址）；需先建好空库 novelgraph
+#   --behind-nginx   前面已有 Nginx：Caddy 只走 HTTP 并绑 127.0.0.1:8080（可用 --http-port 改），证书由 Nginx 管
 #   --local          本机试用：域名 localhost，端口 127.0.0.1:8080 / 8443
 #   --ref REF        安装的分支、标签或提交（默认 master）
 #   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
@@ -27,7 +28,7 @@ REF=${NG_REF:-master}
 if [ "$(id -u)" = 0 ]; then DIR=${NG_DIR:-/opt/novelgraph}; else DIR=${NG_DIR:-$HOME/novelgraph}; fi
 PROJECT=${NG_PROJECT:-novelgraph}; HTTP_PORT=""; HTTPS_PORT=""
 export COMPOSE_PROJECT_NAME=$PROJECT
-DOMAIN=""; DBHOST=""; SELF=1; LOCAL=0; BACKUP=1; UNINSTALL=0; PURGE=0; YES=0
+DOMAIN=""; DBHOST=""; SELF=1; LOCAL=0; PROXY=0; BACKUP=1; UNINSTALL=0; PURGE=0; YES=0
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[注意]\033[0m %s\n' "$*" >&2; }
@@ -41,7 +42,7 @@ ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 s
 
 while [ $# -gt 0 ]; do case "$1" in
   --dir) DIR=$2; shift 2;; --domain) DOMAIN=$2; shift 2;; --db-host) DBHOST=$2; SELF=0; shift 2;;
-  --selfhost) SELF=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
+  --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
   --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
   --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
   -y|--yes) YES=1; shift;; -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0;;
@@ -136,6 +137,11 @@ if [ "$FRESH" = 1 ]; then
   [ -n "$HTTP_PORT" ] && sed -i.bak "s|^HTTP_BIND=.*|HTTP_BIND=$BIND:$HTTP_PORT|" .env
   [ -n "$HTTPS_PORT" ] && sed -i.bak "s|^HTTPS_BIND=.*|HTTPS_BIND=$BIND:$HTTPS_PORT|" .env
   rm -f .env.bak
+  if [ "$PROXY" = 1 ]; then
+    sed -i.bak -e "s|^SITE_ADDRESS=.*|SITE_ADDRESS=:80|" -e "s|^HTTP_BIND=.*|HTTP_BIND=127.0.0.1:${HTTP_PORT:-8080}|" \
+        -e "s|^HTTPS_BIND=.*|HTTPS_BIND=127.0.0.1:${HTTPS_PORT:-8443}|" -e "s|^UPSTREAM_PROXIES=.*|UPSTREAM_PROXIES=172.16.0.0/12|" .env && rm -f .env.bak
+    grep -q '^UPSTREAM_PROXIES=' .env || echo "UPSTREAM_PROXIES=172.16.0.0/12" >> .env
+  fi
   sed -i.bak "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$PROJECT|" .env && rm -f .env.bak
   if [ "$SELF" = 0 ]; then
     warn "使用已有数据库：请先在数据库里建好空库 novelgraph，并编辑 $DIR/deploy/.env.ops 的 SUPERUSER_DATABASE_URL 为主账号；托管库在各连接串末尾加 ?sslmode=verify-full"
@@ -156,6 +162,7 @@ scripts/upgrade.sh
 SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-)
 PORT=$(grep -E '^HTTPS_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')
 URL="https://$SITE$([ "${PORT:-443}" = 443 ] || echo ":$PORT")"
+if [ "$SITE" = ":80" ]; then URL="http://127.0.0.1:$(grep -E '^HTTP_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')"; fi
 for i in $(seq 1 30); do curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1 && break; sleep 2; done
 if curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1; then say "服务正常：$URL"; else warn "健康检查没通过，查看日志：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app caddy"; fi
 
@@ -164,7 +171,7 @@ if [ "$FRESH" = 1 ]; then
   cat <<MSG
 
 安装完成。
-  打开：      $URL/setup
+  打开：      $([ "$SITE" = ":80" ] && echo "https://${DOMAIN}/setup（先按 $DIR/deploy/nginx.conf.example 配好 Nginx 转发到 $URL）" || echo "$URL/setup")
   初始化令牌：${TOKEN:-（没取到，运行：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app | grep 初始化令牌）}
   配置文件：  $DIR/deploy/.env、.env.ops（权限 600；SERVER_MASTER_KEYS 请另外备份，丢失后两步验证无法使用）
   升级：      再次运行本安装脚本

@@ -13,5 +13,6 @@ if grep -q '@db:5432/' .env; then "${DC[@]}" up -d --wait db; fi
 "${DC[@]}" ps
 SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-); PORT=$(grep -E '^HTTPS_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')
 URL="https://$SITE$([ "${PORT:-443}" = 443 ] || echo ":$PORT")"
+[ "$SITE" = ":80" ] && URL="http://127.0.0.1:$(grep -E '^HTTP_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')"
 for i in 1 2 3 4 5; do curl -fsS -k --max-time 5 "$URL/api/health" 2>/dev/null && echo && exit 0; sleep 2; done
 echo "（$URL/api/health 没有响应：域名未解析到本机，或服务还在启动，请稍后自行核对）"
