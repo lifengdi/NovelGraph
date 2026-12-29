@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .. import db
 from ..errors import ApiError, bad_request
+from .import_outline import commit_books, ensure_books, has_outline, summarize
 from .textindex import get_tokenizer
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -259,7 +260,7 @@ def parse_json(fname: str, raw: bytes) -> tuple[list[dict], list[dict], list[dic
         raise bad_request("不是 NovelGraph JSON 全量格式（缺少 entities）")
     ents = [_cand_json(e, fname) for e in d["entities"] if isinstance(e, dict) and e.get("name") and e.get("type")]
     names = {str(e.get("id")): e.get("name") for e in d["entities"] if isinstance(e, dict)}
-    books = [{"id": _s(b.get("id")), "name": b.get("name")} for b in d.get("books") or [] if isinstance(b, dict)]
+    books = [{**b, "id": _s(b.get("id")), "name": b.get("name")} for b in d.get("books") or [] if isinstance(b, dict)]
     bnames = {str(b["id"]): b["name"] for b in books}
     rels = [_rel_item(r.get("src"), names.get(str(r.get("src"))), {**r, "to_id": r.get("dst"), "to": names.get(str(r.get("dst"))),
                                                                     "book": bnames.get(str(r.get("book_id")))})
@@ -409,7 +410,7 @@ async def preview(c: AsyncConnection, w: uuid.UUID, data: dict) -> dict:
     rels = await _rel_status(c, w, data)
     return {"summary": {"entities": len(items), **{k: cnt.get(k, 0) for k in ("new", "duplicate", "conflict", "update", "unchanged", "trashed")},
                         "relations": len(rels), "relations_new": sum(1 for r in rels if r["status"] == "new"),
-                        "unparsed": len(data["unparsed"])},
+                        "unparsed": len(data["unparsed"]), "outline": summarize(data.get("books") or [])},
             "format": data["format"], "items": items, "relations": rels, "unparsed": data["unparsed"]}
 
 
@@ -424,7 +425,7 @@ async def _rel_status(c: AsyncConnection, w: uuid.UUID, data: dict) -> list[dict
     ids = {str(e["id"]) for e in ents}
     names = {e["name"] for e in ents} | {e["name"] for e in data["entities"]}
     bids = {str(b["id"]) for b in books}
-    bnames = {b["name"] for b in books}
+    bnames = {b["name"] for b in books} | {b["name"] for b in data.get("books") or [] if b.get("name") and has_outline(b)}
     have = {str(r["id"]) for r in await db.rows(c, "SELECT id FROM relation WHERE world_id = :w AND deleted_at IS NULL", w=w)}
     file_ids = {e["id"] for e in data["entities"] if e.get("id")}
     out = []
@@ -525,9 +526,9 @@ async def commit(c: AsyncConnection, w: uuid.UUID, data: dict, actions: dict[str
         row = None
         for _ in range(2):
             eid = eid or str(uuid.uuid4())
-            row = await db.one(c, f"""INSERT INTO entity (id, world_id, type, name, aliases, summary, attrs, tags, profile, secret, search_tsv)
+            row = await db.one(c, f"""INSERT INTO entity (id, world_id, type, name, aliases, summary, attrs, tags, profile, secret, search_tsv, created_at)
                                       VALUES (:id, :w, :type, :name, {JARR.format(n='aliases')}, :summary, CAST(:attrs AS jsonb),
-                                              {JARR.format(n='tags')}, CAST(:profile AS jsonb), :secret, {TSV})
+                                              {JARR.format(n='tags')}, CAST(:profile AS jsonb), :secret, {TSV}, clock_timestamp())
                                       ON CONFLICT (id) DO NOTHING RETURNING id""",
                                id=eid, w=w, type=e["type"], name=e["name"], aliases=e.get("aliases") or [], summary=e.get("summary"),
                                attrs=e.get("attrs") or {}, tags=tags, profile=e.get("profile") or {}, secret=e.get("secret"), **tp)
@@ -545,8 +546,18 @@ async def commit(c: AsyncConnection, w: uuid.UUID, data: dict, actions: dict[str
         raise ApiError(409, "version_conflict", "有对象在预览之后被修改，整批导入已回滚", {"conflicts": conflicts})
     if created or merged:      # 词典版本 +1
         await db.execute(c, "SELECT bump_dict_rev(:w)", w=w)      # 定义者函数：editor 也能 +1，且不推高 world.version（G9）
+    pkg_books = [b for b in data.get("books") or [] if b.get("name") and has_outline(b)]
+    made = await ensure_books(c, w, pkg_books) if pkg_books else 0
     rel_stats = await _write_relations(c, w, data, resolved) if with_relations else {"created": 0, "skipped": 0, "unresolved": 0}
-    return {"created": created, "merged": merged, "skipped": skipped, "relations": rel_stats}
+    out = {"created": created, "merged": merged, "skipped": skipped, "relations": rel_stats}
+    if pkg_books:
+        by_name = {r["name"]: r["id"] for r in await db.rows(c, "SELECT id, name FROM entity WHERE world_id = :w AND deleted_at IS NULL "
+                                                              "ORDER BY created_at DESC", w=w)}
+        for e in data["entities"]:
+            if e["idx"] in resolved:
+                by_name[e["name"]] = resolved[e["idx"]]
+        out["outline"] = await commit_books(c, w, pkg_books, by_name, made)
+    return out
 
 
 async def _write_relations(c: AsyncConnection, w: uuid.UUID, data: dict, resolved: dict) -> dict:

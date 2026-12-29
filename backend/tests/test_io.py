@@ -277,3 +277,56 @@ async def test_large_import_is_left_for_cron(admin, monkeypatch):
     await cron.run_queued_jobs()
     pv = (await admin.get(f"/worlds/{w}/import/{job['id']}")).json()
     assert pv["job"]["status"] == "done" and pv["preview"]["summary"]["new"] == 1
+
+
+async def test_json_package_with_outline_keeps_order(admin):
+    """JSON 包带书与大纲：书自动建，卷/分段/章纲/伏笔/出场写入；设定库按包里的顺序排；再导一次不重复。"""
+    w = await mkworld(admin, "导入-大纲包")
+    names = ["沈砚", "林栖梧", "青灯", "青石镇", "云鹤真人", "青岚宗"]
+    pkg = {
+        "entities": [{"type": "人物" if i in (0, 1, 4) else "地点", "name": n, "summary": f"{n}简介"} for i, n in enumerate(names)],
+        "relations": [{"src": "a", "dst": "b", "type": "道侣", "book_id": "bk", "chapters": [30, None]}],
+        "books": [{
+            "id": "bk", "name": "测试书", "core": "一句话", "theme": "主题", "main_line": "主线",
+            "sub_lines": [{"name": "情感线", "desc": "说明"}], "writing_rules": ["规则一"],
+            "volumes": [{"seq": 1, "name": "第一卷", "chapters": [1, 51], "goal": "活下去", "hook": "钩子",
+                         "arcs": [{"name": "开篇", "chapters": [1, 11], "summary": "摘要"}]},
+                        {"seq": 2, "name": "第二卷", "chapters": [51, 101]}],
+            "chapters": [{"no": 1, "volume": 1, "title": "青灯", "outline": "沈砚拾灯", "hook": "灯亮了", "requirements": ["节奏快"]},
+                         {"no": 2, "volume": 1, "title": "残念", "outline": "第一缕残念"}],
+            "foreshadows": [{"title": "青灯来历", "importance": "核心", "plant_chapter": 1, "due_chapter": 900,
+                             "entities": ["沈砚", "青灯", "不存在"], "steps": [{"chapter_no": 1, "kind": "plant", "note": "灯"}]}],
+            "appearances": [{"entity": "沈砚", "chapters": [1, None]}, {"entity": "林栖梧", "chapters": [30, None]}],
+        }],
+    }
+    pkg["entities"][0]["id"], pkg["entities"][1]["id"] = None, None
+    # 关系用名字引用：src/dst 为空时走名字
+    pkg["relations"] = []
+    data = json.dumps(pkg, ensure_ascii=False).encode()
+    job = (await upload(admin, w, "pkg.json", data)).json()
+    pv = (await admin.get(f"/worlds/{w}/import/{job['id']}")).json()["preview"]
+    assert pv["summary"]["outline"] == {"books": 1, "volumes": 2, "arcs": 1, "chapters": 2, "foreshadows": 1, "appearances": 2}
+    r = await admin.post(f"/worlds/{w}/import/{job['id']}/commit", json={"default": "auto"})
+    assert r.status_code == 200, r.text
+    o = r.json()["outline"]
+    assert (o["books_created"], o["volumes"], o["arcs"], o["chapters"], o["foreshadows"], o["appearances"]) == (1, 2, 1, 2, 1, 2)
+    assert o["unresolved_entities"] == 1
+    lst = (await admin.get(f"/worlds/{w}/entities", params={"limit": 50})).json()
+    assert [e["name"] for e in lst] == names
+    books = (await admin.get(f"/worlds/{w}/books")).json()
+    assert books[0]["name"] == "测试书" and books[0]["core"] == "一句话" and books[0]["writing_rules"] == ["规则一"]
+    bid = books[0]["id"]
+    vols = (await admin.get(f"/worlds/{w}/outline/volumes", params={"book": bid})).json()
+    assert [v["name"] for v in vols] == ["第一卷", "第二卷"]
+    chs = (await admin.get(f"/worlds/{w}/chapters", params={"book": bid})).json()
+    assert [c["title"] for c in chs] == ["青灯", "残念"] and chs[0]["hook"] == "灯亮了"
+    fs = (await admin.get(f"/worlds/{w}/foreshadows")).json()
+    assert len(fs) == 1 and fs[0]["importance"] == "核心"
+    # 再导一次：设定按名字归为 unchanged，书和大纲都不重复
+    job2 = (await upload(admin, w, "pkg.json", data)).json()
+    r2 = await admin.post(f"/worlds/{w}/import/{job2['id']}/commit", json={"default": "auto"})
+    assert r2.status_code == 200, r2.text
+    o2 = r2.json()["outline"]
+    assert (o2["books_created"], o2["volumes"], o2["chapters"], o2["foreshadows"], o2["appearances"]) == (0, 0, 0, 0, 0)
+    assert o2["chapters_skipped"] == 2 and o2["foreshadows_skipped"] == 1
+    assert len((await admin.get(f"/worlds/{w}/books")).json()) == 1

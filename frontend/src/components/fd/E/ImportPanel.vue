@@ -16,7 +16,7 @@ interface Item {
 }
 interface Rel { id?: string; src_name: string; dst_name: string; type: string; book?: string; status: string }
 interface Preview {
-  summary: Record<string, number>; format: string; items: Item[]; relations: Rel[]; unparsed: { file?: string; line?: number; text?: string; reason?: string }[]
+  summary: Record<string, number> & { outline?: Record<string, number> }; format: string; items: Item[]; relations: Rel[]; unparsed: { file?: string; line?: number; text?: string; reason?: string }[]
 }
 interface Job { id: string; status: string; error: string | null; params: Record<string, unknown> }
 
@@ -40,7 +40,7 @@ const bookId = ref('')
 const withRel = ref(true)
 const busy = ref(false)
 const err = ref('')
-const result = ref<Record<string, number> | null>(null)
+const result = ref<Record<string, any> | null>(null)
 const confirm = ref(false)
 
 const wid = () => world.current!.id
@@ -108,7 +108,7 @@ async function commit() {
       const a = act(i)
       actions[String(i.idx)] = a === 'merge' && i.existing ? { action: 'merge', fields: fields.value[i.idx] ?? i.diffs.map((d) => d.field), version: i.existing.version } : a
     }
-    result.value = await api.post<Record<string, number>>(`/worlds/${wid()}/import/${job.value.id}/commit`, { default: 'auto', actions, book: bookId.value || null, relations: withRel.value })
+    result.value = await api.post<Record<string, any>>(`/worlds/${wid()}/import/${job.value.id}/commit`, { default: 'auto', actions, book: bookId.value || null, relations: withRel.value })
     msg.success('已导入，并记入历史')
     pv.value = null
   } catch (e) {
@@ -132,12 +132,15 @@ async function commit() {
 
     <div v-if="result" class="card" style="margin-top: 10px; border-color: var(--ok)">
       导入完成：<template v-for="(v, k) in result" :key="k"><span v-if="typeof v === 'number'" class="pill p-ok" style="margin-right: 6px">{{ ({ created: '新建', merged: '合并', skipped: '跳过', relations: '关系' } as Record<string, string>)[k] ?? k }} {{ v }}</span></template>
+      <div v-if="result.relations && typeof result.relations === 'object'" class="small" style="margin-top: 4px">关系：新建 {{ (result.relations as any).created }} · 跳过 {{ (result.relations as any).skipped }} · 对不上 {{ (result.relations as any).unresolved }}</div>
+      <div v-if="result.outline" class="small" style="margin-top: 4px">大纲：新建书 {{ (result.outline as any).books_created }} · 卷 {{ (result.outline as any).volumes }} · 分段 {{ (result.outline as any).arcs }} · 章纲 {{ (result.outline as any).chapters }}<template v-if="(result.outline as any).chapters_skipped">（已有跳过 {{ (result.outline as any).chapters_skipped }}）</template> · 伏笔 {{ (result.outline as any).foreshadows }} · 出场 {{ (result.outline as any).appearances }}</div>
       <div class="small muted">已在一个事务里写入，可在历史里查看和回滚。</div>
     </div>
 
     <template v-if="pv">
       <div class="row" style="margin: 12px 0 6px">
         <b>预览</b><span class="small muted">格式 {{ pv.format }} · {{ pv.summary.entities }} 个设定 · {{ pv.summary.relations }} 条关系（{{ pv.summary.relations_new }} 条可写入）<template v-if="pv.summary.unparsed"> · {{ pv.summary.unparsed }} 处没认出来</template></span>
+        <span v-if="pv.summary.outline?.books" class="small muted">· 含大纲：{{ pv.summary.outline.books }} 本书、{{ pv.summary.outline.volumes }} 卷、{{ pv.summary.outline.arcs }} 个分段、{{ pv.summary.outline.chapters }} 章章纲、{{ pv.summary.outline.foreshadows }} 条伏笔</span>
       </div>
       <div class="tabs">
         <button v-for="k in tabs" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ STATUS[k].name }} ({{ counts[k] ?? 0 }})</button>
