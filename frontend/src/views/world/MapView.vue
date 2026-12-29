@@ -126,7 +126,7 @@ async function guard<T>(fn: () => Promise<T>, ok?: string): Promise<T | undefine
 
 // ---------- Leaflet ----------
 let map: L.Map | null = null
-let img: L.ImageOverlay | null = null
+let img: L.Layer | null = null
 let fg: L.LayerGroup | null = null
 let rafPlay: number | undefined
 const H = () => layer.value?.height ?? 0
