@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# NovelGraph 一键安装 / 升级脚本（Docker 部署）
+#
+# 安装：
+#   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
+# 升级（在已安装的机器上再跑一次即可，配置与数据都保留）：
+#   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
+#
+# 参数：
+#   --dir DIR        安装目录（默认 root 为 /opt/novelgraph，普通用户为 ~/novelgraph）
+#   --domain HOST    站点域名（首次安装必填，交互终端下会询问）；本机试用用 --local
+#   --selfhost       使用自带 PostgreSQL 容器（默认）
+#   --db-host HOST   使用已有的 PostgreSQL（私网地址）；需先建好空库 novelgraph
+#   --local          本机试用：域名 localhost，端口 127.0.0.1:8080 / 8443
+#   --ref REF        安装的分支、标签或提交（默认 master）
+#   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
+#   --http-port N    HTTP 端口（默认 80；--local 为 8080）
+#   --https-port N   HTTPS 端口（默认 443；--local 为 8443）
+#   --no-backup      升级前不做备份
+#   --uninstall      停止并删除容器（保留数据卷和配置；要连数据一起删用 --purge）
+#   --purge          与 --uninstall 一起用：同时删除数据卷（数据库、备份、证书），不可恢复
+#   -y, --yes        不询问，全部用默认值
+set -euo pipefail
+
+REPO=${NG_REPO:-https://gitee.com/lifengdi/novel-graph.git}
+REF=${NG_REF:-master}
+if [ "$(id -u)" = 0 ]; then DIR=${NG_DIR:-/opt/novelgraph}; else DIR=${NG_DIR:-$HOME/novelgraph}; fi
+PROJECT=${NG_PROJECT:-novelgraph}; HTTP_PORT=""; HTTPS_PORT=""
+export COMPOSE_PROJECT_NAME=$PROJECT
+DOMAIN=""; DBHOST=""; SELF=1; LOCAL=0; BACKUP=1; UNINSTALL=0; PURGE=0; YES=0
+
+say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[注意]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[错误]\033[0m %s\n' "$*" >&2; exit 1; }
+ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 stdin 不是终端）
+  local __v=$1 __p=$2 __d=${3:-} __a=""
+  if [ "$YES" = 1 ] || [ ! -r /dev/tty ]; then printf -v "$__v" '%s' "$__d"; return; fi
+  read -r -p "$__p${__d:+ [$__d]}: " __a </dev/tty || true
+  printf -v "$__v" '%s' "${__a:-$__d}"
+}
+
+while [ $# -gt 0 ]; do case "$1" in
+  --dir) DIR=$2; shift 2;; --domain) DOMAIN=$2; shift 2;; --db-host) DBHOST=$2; SELF=0; shift 2;;
+  --selfhost) SELF=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
+  --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
+  --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
+  -y|--yes) YES=1; shift;; -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0;;
+  *) die "未知参数 $1（--help 查看用法）";; esac; done
+
+# 已安装时沿用当时的 compose 项目名
+if [ -z "${NG_PROJECT:-}" ] && [ -f "$DIR/deploy/.env" ]; then
+  p=$(grep -E '^COMPOSE_PROJECT_NAME=' "$DIR/deploy/.env" | cut -d= -f2-); [ -n "$p" ] && PROJECT=$p
+fi
+export COMPOSE_PROJECT_NAME=$PROJECT
+
+# ---------- 环境检查 ----------
+command -v docker >/dev/null || die "需要 Docker：https://docs.docker.com/engine/install/"
+docker info >/dev/null 2>&1 || die "Docker 没有运行，或当前用户没有权限（可以加 sudo，或把用户加入 docker 组）"
+if docker compose version >/dev/null 2>&1; then DC=(docker compose); elif command -v docker-compose >/dev/null; then DC=(docker-compose)
+else die "需要 docker compose 插件（或 docker-compose）"; fi
+for t in openssl curl; do command -v $t >/dev/null || die "需要 $t"; done
+
+dc() { (cd "$DIR/deploy" && "${DC[@]}" -p "$PROJECT" $(grep -qE '^DATABASE_URL=.*@db:5432/' .env 2>/dev/null && echo --profile selfhost) "$@"); }
+
+# ---------- 卸载 ----------
+if [ "$UNINSTALL" = 1 ]; then
+  [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"
+  if [ "$PURGE" = 1 ]; then
+    ask c "将删除容器和全部数据卷（数据库、备份、证书），不可恢复。输入 yes 确认" ""
+    [ "$c" = yes ] || die "已取消"
+    dc --profile ops down -v --remove-orphans
+    say "已删除容器和数据卷。配置文件仍在 $DIR/deploy/.env*，代码在 $DIR"
+  else
+    dc --profile ops down --remove-orphans
+    say "已停止并删除容器；数据卷和配置都保留。重新运行安装脚本即可恢复"
+  fi
+  exit 0
+fi
+
+# ---------- 获取或更新代码 ----------
+FRESH=1
+[ -f "$DIR/deploy/.env" ] && FRESH=0
+fetch_tarball() { # 没有 git 时下载源码包（仅公开仓库）
+  local base=${REPO%.git} tmp; tmp=$(mktemp -d)
+  say "下载源码包 $base/repository/archive/$REF.tar.gz"
+  curl -fsSL "$base/repository/archive/$REF.tar.gz" -o "$tmp/src.tgz" || curl -fsSL "$base/archive/refs/heads/$REF.tar.gz" -o "$tmp/src.tgz" \
+    || die "下载失败：私有仓库请先安装 git 并配置访问权限，或用 --repo 指定可访问的地址"
+  mkdir -p "$tmp/x" && tar -xzf "$tmp/src.tgz" -C "$tmp/x"
+  local src; src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
+  mkdir -p "$DIR"
+  # 保留本机配置（.env、.env.ops 不在源码包里），其余覆盖
+  (cd "$src" && tar -cf - .) | (cd "$DIR" && tar -xf -)
+  rm -rf "$tmp"
+}
+if command -v git >/dev/null; then
+  if [ -d "$DIR/.git" ]; then
+    say "更新代码（${REF}）"
+    git -C "$DIR" fetch --tags --quiet origin "$REF" || die "git fetch 失败"
+    if [ -n "$(git -C "$DIR" status --porcelain --untracked-files=no)" ]; then
+      warn "$DIR 有本地改动，已暂存为 stash（git -C $DIR stash list 查看）"
+      git -C "$DIR" stash push --quiet -m "install.sh $(date +%F-%T)"
+    fi
+    git -C "$DIR" checkout --quiet "$REF" 2>/dev/null || git -C "$DIR" checkout --quiet -B "$REF" "origin/$REF"
+    git -C "$DIR" merge --ff-only --quiet "origin/$REF" 2>/dev/null || git -C "$DIR" reset --quiet --hard "origin/$REF" 2>/dev/null || true
+  elif [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ] && [ ! -d "$DIR/deploy" ]; then
+    die "$DIR 已存在且不是 NovelGraph 安装目录，换一个 --dir"
+  elif [ -d "$DIR/deploy" ]; then
+    fetch_tarball                        # 以前用源码包装的
+  else
+    say "下载代码 ${REPO}（${REF}）到 $DIR"
+    git clone --quiet --depth 50 --branch "$REF" "$REPO" "$DIR" 2>/dev/null || git clone --quiet "$REPO" "$DIR" || die "git clone 失败"
+    git -C "$DIR" checkout --quiet "$REF" 2>/dev/null || true
+  fi
+else
+  fetch_tarball
+fi
+cd "$DIR/deploy"
+VER=$(git -C "$DIR" describe --tags --always 2>/dev/null || echo "$REF")
+
+# ---------- 首次安装：生成配置 ----------
+if [ "$FRESH" = 1 ]; then
+  if [ "$LOCAL" = 0 ] && [ -z "$DOMAIN" ]; then
+    ask DOMAIN "站点域名（已解析到本机；只在本机试用请填 localhost）" "localhost"
+    [ "$DOMAIN" = localhost ] && LOCAL=1
+  fi
+  if [ "$SELF" = 1 ] && [ -z "$DBHOST" ] && [ "$YES" = 0 ] && [ -r /dev/tty ]; then
+    ask m "数据库：1) 自带 PostgreSQL 容器  2) 使用已有 PostgreSQL" "1"
+    [ "$m" = 2 ] && { ask DBHOST "已有 PostgreSQL 的地址（私网 IP 或主机名）" ""; [ -n "$DBHOST" ] && SELF=0; }
+  fi
+  args=()
+  [ "$LOCAL" = 1 ] && args+=(--local) || args+=(--domain "$DOMAIN")
+  [ "$SELF" = 1 ] && args+=(--selfhost) || args+=(--db-host "$DBHOST")
+  say "生成配置（随机密码与主密钥）"
+  scripts/init.sh "${args[@]}" >/dev/null
+  BIND=$([ "$LOCAL" = 1 ] && echo 127.0.0.1 || echo 0.0.0.0)
+  [ -n "$HTTP_PORT" ] && sed -i.bak "s|^HTTP_BIND=.*|HTTP_BIND=$BIND:$HTTP_PORT|" .env
+  [ -n "$HTTPS_PORT" ] && sed -i.bak "s|^HTTPS_BIND=.*|HTTPS_BIND=$BIND:$HTTPS_PORT|" .env
+  rm -f .env.bak
+  sed -i.bak "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$PROJECT|" .env && rm -f .env.bak
+  if [ "$SELF" = 0 ]; then
+    warn "使用已有数据库：请先在数据库里建好空库 novelgraph，并编辑 $DIR/deploy/.env.ops 的 SUPERUSER_DATABASE_URL 为主账号；托管库在各连接串末尾加 ?sslmode=verify-full"
+    ask c "改好后按回车继续（Ctrl+C 退出，改完再运行本脚本）" ""
+  fi
+else
+  say "已安装，执行升级（版本 ${VER}）"
+  if [ "$BACKUP" = 1 ] && dc ps --status running --services 2>/dev/null | grep -q '^cron$'; then
+    say "升级前备份数据库"
+    scripts/backup-now.sh >/dev/null 2>&1 && say "备份完成（在 objects 数据卷 backups/ 下）" || warn "备份没有成功，继续升级（可以 Ctrl+C 中止）"
+  fi
+fi
+
+# ---------- 构建、迁移、启动 ----------
+say "构建镜像、迁移数据库、启动服务（首次构建需要几分钟）"
+scripts/upgrade.sh
+
+SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-)
+PORT=$(grep -E '^HTTPS_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')
+URL="https://$SITE$([ "${PORT:-443}" = 443 ] || echo ":$PORT")"
+for i in $(seq 1 30); do curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1 && break; sleep 2; done
+if curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1; then say "服务正常：$URL"; else warn "健康检查没通过，查看日志：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app caddy"; fi
+
+if [ "$FRESH" = 1 ]; then
+  TOKEN=$(dc exec -T app cat /data/setup/setup-token 2>/dev/null || true)
+  cat <<MSG
+
+安装完成。
+  打开：      $URL/setup
+  初始化令牌：${TOKEN:-（没取到，运行：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app | grep 初始化令牌）}
+  配置文件：  $DIR/deploy/.env、.env.ops（权限 600；SERVER_MASTER_KEYS 请另外备份，丢失后两步验证无法使用）
+  升级：      再次运行本安装脚本
+  卸载：      本脚本加 --uninstall（保留数据），或 --uninstall --purge（删除数据）
+MSG
+else
+  say "升级完成（${VER}）"
+fi

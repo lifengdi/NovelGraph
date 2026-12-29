@@ -4,6 +4,23 @@
 
 技术方案：`../docs/02_技术方案.md`（v2.5）。开发约定：[`docs/dev/DEVPLAN.md`](docs/dev/DEVPLAN.md)。部署与运维：[`docs/dev/deploy.md`](docs/dev/deploy.md)。
 
+
+## 一键安装 / 升级（Docker）
+
+```bash
+# 安装（域名已解析到本机，自带数据库）
+curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
+# 本机试用
+curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --local
+# 使用已有 PostgreSQL
+curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --db-host 10.0.0.5
+# 升级：再运行一次（保留配置与数据，升级前自动备份）
+curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
+# 卸载：--uninstall（保留数据）；--uninstall --purge（删除数据）
+```
+
+其他参数：`--dir`、`--ref`、`--repo`、`--http-port`、`--https-port`、`--no-backup`、`-y`，见 `install.sh` 开头注释。私有仓库请用 `--repo git@gitee.com:lifengdi/novel-graph.git`，并先配置好 SSH 访问。
+
 ## 目录
 
 ```

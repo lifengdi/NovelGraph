@@ -11,4 +11,7 @@ if grep -q '@db:5432/' .env; then "${DC[@]}" up -d --wait db; fi
 "${DC[@]}" up -d --no-deps ws-gateway cron
 "${DC[@]}" up -d --no-deps caddy
 "${DC[@]}" ps
-curl -fsS -k --max-time 5 "https://$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-)/api/health" 2>/dev/null && echo || echo "（外部健康检查未通过或域名未解析，请自行核对）"
+SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-); PORT=$(grep -E '^HTTPS_BIND=' .env | sed -E 's/.*:([0-9]+)$/\1/')
+URL="https://$SITE$([ "${PORT:-443}" = 443 ] || echo ":$PORT")"
+for i in 1 2 3 4 5; do curl -fsS -k --max-time 5 "$URL/api/health" 2>/dev/null && echo && exit 0; sleep 2; done
+echo "（$URL/api/health 没有响应：域名未解析到本机，或服务还在启动，请稍后自行核对）"
