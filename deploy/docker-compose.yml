@@ -19,7 +19,7 @@ services:
     build:
       context: ../frontend
       dockerfile: ../deploy/Dockerfile.caddy
-      args: { RELEASE_VERSION: "${NG_VERSION:-1.0}" }
+      args: { RELEASE_VERSION: "${NG_VERSION:-1.0}", NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}" }
     restart: unless-stopped
     ports:
       - "${HTTP_BIND:-0.0.0.0:80}:80"
@@ -37,7 +37,7 @@ services:
 
   app:                                 # 同一镜像只在 app 上构建，其余服务复用
     <<: *app
-    build: { context: ../backend, args: { APT_MIRROR: "${APT_MIRROR:-}" } }
+    build: { context: ../backend, args: { APT_MIRROR: "${APT_MIRROR:-}", PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}" } }
     command: ["gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-w", "2", "app.main:app", "--bind", "0.0.0.0:8000"]
     expose: ["8000"]
     volumes:

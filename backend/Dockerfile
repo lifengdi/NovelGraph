@@ -3,6 +3,9 @@
 # pg_dump 必须不低于服务端大版本（pg17），所以固定 trixie（Debian 13，自带 postgresql-client-17）。
 
 FROM python:3.12-slim-trixie AS builder
+# 国内网络：--build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/（compose 读 .env 的 PIP_INDEX_URL）
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ENV PIP_INDEX_URL=$PIP_INDEX_URL
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=8
 RUN python -m venv /opt/venv
 WORKDIR /build

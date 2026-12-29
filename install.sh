@@ -17,6 +17,7 @@
 #   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
 #   --http-port N    HTTP 端口（默认 80；--local 为 18680）
 #   --https-port N   HTTPS 端口（默认 443；--local 为 18643）
+#   --cn             国内网络：构建镜像时用阿里云 / 清华 / npmmirror 的源（pip、npm、apt），首次安装会写进 .env
 #   --no-backup      升级前不做备份
 #   --uninstall      停止并删除容器（保留数据卷和配置；要连数据一起删用 --purge）
 #   --purge          与 --uninstall 一起用：同时删除数据卷（数据库、备份、证书），不可恢复
@@ -28,7 +29,7 @@ REF=${NG_REF:-master}
 if [ "$(id -u)" = 0 ]; then DIR=${NG_DIR:-/opt/novelgraph}; else DIR=${NG_DIR:-$HOME/novelgraph}; fi
 PROJECT=${NG_PROJECT:-novelgraph}; HTTP_PORT=""; HTTPS_PORT=""
 export COMPOSE_PROJECT_NAME=$PROJECT
-DOMAIN=""; DBHOST=""; SELF=1; LOCAL=0; PROXY=0; BACKUP=1; UNINSTALL=0; PURGE=0; YES=0
+DOMAIN=""; DBHOST=""; SELF=1; LOCAL=0; PROXY=0; CN=0; BACKUP=1; UNINSTALL=0; PURGE=0; YES=0
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[注意]\033[0m %s\n' "$*" >&2; }
@@ -42,7 +43,7 @@ ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 s
 
 while [ $# -gt 0 ]; do case "$1" in
   --dir) DIR=$2; shift 2;; --domain) DOMAIN=$2; shift 2;; --db-host) DBHOST=$2; SELF=0; shift 2;;
-  --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
+  --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --cn) CN=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
   --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
   --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
   -y|--yes) YES=1; shift;; -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0;;
@@ -143,6 +144,9 @@ if [ "$FRESH" = 1 ]; then
     grep -q '^UPSTREAM_PROXIES=' .env || echo "UPSTREAM_PROXIES=172.16.0.0/12" >> .env
   fi
   sed -i.bak "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$PROJECT|" .env && rm -f .env.bak
+  if [ "$CN" = 0 ] && ! curl -fsS --max-time 5 -o /dev/null https://pypi.org/simple/pip/ 2>/dev/null; then
+    warn "访问 pypi.org 很慢或不通，自动改用国内源（不想要就删掉 .env 里的 PIP_INDEX_URL、NPM_REGISTRY、APT_MIRROR）"; CN=1
+  fi
   if [ "$SELF" = 0 ]; then
     warn "使用已有数据库：请先在数据库里建好空库 novelgraph，并编辑 $DIR/deploy/.env.ops 的 SUPERUSER_DATABASE_URL 为主账号；托管库在各连接串末尾加 ?sslmode=verify-full"
     ask c "改好后按回车继续（Ctrl+C 退出，改完再运行本脚本）" ""
@@ -153,6 +157,15 @@ else
     say "升级前备份数据库"
     scripts/backup-now.sh >/dev/null 2>&1 && say "备份完成（在 objects 数据卷 backups/ 下）" || warn "备份没有成功，继续升级（可以 Ctrl+C 中止）"
   fi
+fi
+
+# 国内源：写进 .env（已有值不覆盖）
+if [ "$CN" = 1 ]; then
+  setv() { if grep -qE "^$1=.+" .env; then :; elif grep -qE "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else echo "$1=$2" >> .env; fi; }
+  setv PIP_INDEX_URL https://mirrors.aliyun.com/pypi/simple/
+  setv NPM_REGISTRY https://registry.npmmirror.com
+  setv APT_MIRROR https://mirrors.tuna.tsinghua.edu.cn/debian
+  say "构建使用国内源（pip：阿里云，npm：npmmirror，apt：清华）"
 fi
 
 # ---------- 构建、迁移、启动 ----------

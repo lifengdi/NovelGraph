@@ -21,6 +21,8 @@ curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
 # 卸载：--uninstall（保留数据）；--uninstall --purge（删除数据）
 ```
 
+国内服务器加 `--cn`（pip、npm、apt 改用国内源；访问 pypi.org 不通时也会自动切换）。
+
 其他参数：`--dir`、`--ref`、`--repo`、`--http-port`、`--https-port`、`--no-backup`、`-y`，见 `install.sh` 开头注释。私有仓库请用 `--repo git@gitee.com:lifengdi/novel-graph.git`，并先配置好 SSH 访问。
 
 ## 目录

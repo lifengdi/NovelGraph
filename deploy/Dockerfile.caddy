@@ -4,10 +4,13 @@
 FROM node:22-bookworm-slim AS web
 ARG PNPM_VERSION=10
 ARG RELEASE_VERSION=dev
+# 国内网络：--build-arg NPM_REGISTRY=https://registry.npmmirror.com（compose 读 .env 的 NPM_REGISTRY）
+ARG NPM_REGISTRY=https://registry.npmjs.org
+ENV COREPACK_NPM_REGISTRY=$NPM_REGISTRY npm_config_registry=$NPM_REGISTRY
 RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /w
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN pnpm config set registry "$NPM_REGISTRY" && pnpm install --frozen-lockfile --registry "$NPM_REGISTRY"
 COPY . .
 RUN pnpm build
 # 发布清单（路径按字典序，便于 diff 与签名）。不含 manifest.json 自己。
