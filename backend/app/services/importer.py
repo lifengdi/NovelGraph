@@ -251,7 +251,7 @@ def _cand_json(d: dict, src: str) -> dict:
             "secret": d.get("secret"), "group": None, "anchor": None, "source": {"file": src}}
 
 
-def parse_json(fname: str, raw: bytes) -> tuple[list[dict], list[dict], list[dict]]:
+def parse_json(fname: str, raw: bytes) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     try:
         d = json.loads(raw)
     except ValueError as e:
@@ -265,7 +265,8 @@ def parse_json(fname: str, raw: bytes) -> tuple[list[dict], list[dict], list[dic
     rels = [_rel_item(r.get("src"), names.get(str(r.get("src"))), {**r, "to_id": r.get("dst"), "to": names.get(str(r.get("dst"))),
                                                                     "book": bnames.get(str(r.get("book_id")))})
             for r in d.get("relations") or [] if isinstance(r, dict)]
-    return ents, rels, books
+    rtypes = [r for r in d.get("relation_types") or [] if isinstance(r, dict)]
+    return ents, rels, books, rtypes
 
 
 def parse_csv(fname: str, raw: bytes) -> tuple[list[dict], list[dict]]:
@@ -313,11 +314,12 @@ def parse_upload(filename: str, raw: bytes) -> dict:
     unparsed: list[dict] = []
     kinds: set[str] = set()
     rule_cands: list[dict] = []
+    rtypes: list[dict] = []
     for name, data in sorted(files):
         lw = name.lower()
         if lw.endswith(".json"):
-            e, r, b = parse_json(name, data)
-            ents += e; rels += r; books += b; kinds.add("json")   # noqa: E702
+            e, r, b, t = parse_json(name, data)
+            ents += e; rels += r; books += b; rtypes += t; kinds.add("json")   # noqa: E702
         elif lw.endswith(".csv"):
             e, r = parse_csv(name, data)
             ents += e; rels += r; kinds.add("csv")   # noqa: E702
@@ -336,7 +338,8 @@ def parse_upload(filename: str, raw: bytes) -> dict:
         raise bad_request("没有可导入的文件（支持 .md .csv .json，或包含它们的 zip）")
     for i, e in enumerate(ents):
         e["idx"] = i
-    return {"format": "+".join(sorted(kinds)), "files": len(files), "entities": ents, "relations": rels, "books": books, "unparsed": unparsed}
+    return {"format": "+".join(sorted(kinds)), "files": len(files), "entities": ents, "relations": rels, "books": books, "unparsed": unparsed,
+            "relation_types": rtypes}
 
 
 # ---------- 预览 ----------
@@ -546,10 +549,13 @@ async def commit(c: AsyncConnection, w: uuid.UUID, data: dict, actions: dict[str
         raise ApiError(409, "version_conflict", "有对象在预览之后被修改，整批导入已回滚", {"conflicts": conflicts})
     if created or merged:      # 词典版本 +1
         await db.execute(c, "SELECT bump_dict_rev(:w)", w=w)      # 定义者函数：editor 也能 +1，且不推高 world.version（G9）
+    rt_added = await _add_relation_types(c, w, data.get("relation_types") or [])
     pkg_books = [b for b in data.get("books") or [] if b.get("name") and has_outline(b)]
     made = await ensure_books(c, w, pkg_books) if pkg_books else 0
     rel_stats = await _write_relations(c, w, data, resolved) if with_relations else {"created": 0, "skipped": 0, "unresolved": 0}
     out = {"created": created, "merged": merged, "skipped": skipped, "relations": rel_stats}
+    if rt_added is not None:
+        out["relation_types_added"] = rt_added
     if pkg_books:
         by_name = {r["name"]: r["id"] for r in await db.rows(c, "SELECT id, name FROM entity WHERE world_id = :w AND deleted_at IS NULL "
                                                               "ORDER BY created_at DESC", w=w)}
@@ -558,6 +564,28 @@ async def commit(c: AsyncConnection, w: uuid.UUID, data: dict, actions: dict[str
                 by_name[e["name"]] = resolved[e["idx"]]
         out["outline"] = await commit_books(c, w, pkg_books, by_name, made)
     return out
+
+
+async def _add_relation_types(c: AsyncConnection, w: uuid.UUID, items: list) -> int | None:
+    """包里带的关系类型：只补世界里还没有的，不改已有定义。只有所有者能改，编辑者导入时静默跳过（返回 None）。"""
+    if not items:
+        return None
+    s = await db.scalar(c, "SELECT settings FROM world WHERE id = :w FOR UPDATE", w=w) or {}
+    cur = list(s.get("relation_types") or [])
+    have = {r.get("name") for r in cur}
+    add = []
+    for r in items:
+        if not isinstance(r, dict) or not isinstance(r.get("name"), str) or not 0 < len(r["name"]) <= 30 or r["name"] in have:
+            continue
+        add.append({"name": r["name"], "symmetric": bool(r.get("symmetric")), "temporal": bool(r.get("temporal")),
+                    "exclusive": bool(r.get("exclusive")), "src_types": [str(x) for x in r.get("src_types") or []],
+                    "dst_types": [str(x) for x in r.get("dst_types") or []], "color": str(r.get("color") or "#888888")[:9]})
+        have.add(r["name"])
+    if not add:
+        return 0
+    n = await db.execute(c, """UPDATE world SET settings = jsonb_set(settings, '{relation_types}', CAST(:r AS jsonb), true)
+                                WHERE id = :w""", r=cur + add, w=w)
+    return len(add) if n else None
 
 
 async def _write_relations(c: AsyncConnection, w: uuid.UUID, data: dict, resolved: dict) -> dict:

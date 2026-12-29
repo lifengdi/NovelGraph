@@ -14,7 +14,7 @@ from openpyxl import load_workbook
 from app import db
 from app.services import importer
 
-BOOKS = Path("/Users/bjsttlp176/WorkSpace/ClaudeProject/books")
+BOOKS = Path("/Users/bjsttlp176/WorkSpace/ClaudeProject/books_v1_备份")   # 原稿快照；books/ 会随写作变化
 
 
 def books_zip() -> bytes:
@@ -301,7 +301,8 @@ async def test_json_package_with_outline_keeps_order(admin):
     }
     pkg["entities"][0]["id"], pkg["entities"][1]["id"] = None, None
     # 关系用名字引用：src/dst 为空时走名字
-    pkg["relations"] = []
+    pkg["relations"] = [{"src": None, "dst": None, "type": "宿敌", "chapters": [30, None]}]
+    pkg["relation_types"] = [{"name": "宿敌", "symmetric": True, "temporal": True, "color": "#aa0000"}, {"name": "师徒"}]
     data = json.dumps(pkg, ensure_ascii=False).encode()
     job = (await upload(admin, w, "pkg.json", data)).json()
     pv = (await admin.get(f"/worlds/{w}/import/{job['id']}")).json()["preview"]
@@ -311,6 +312,9 @@ async def test_json_package_with_outline_keeps_order(admin):
     o = r.json()["outline"]
     assert (o["books_created"], o["volumes"], o["arcs"], o["chapters"], o["foreshadows"], o["appearances"]) == (1, 2, 1, 2, 1, 2)
     assert o["unresolved_entities"] == 1
+    assert r.json()["relation_types_added"] == 1
+    rts = {t["name"]: t for t in (await admin.get(f"/worlds/{w}/relation-types")).json()}
+    assert rts["宿敌"]["symmetric"] is True and rts["师徒"]["symmetric"] is False
     lst = (await admin.get(f"/worlds/{w}/entities", params={"limit": 50})).json()
     assert [e["name"] for e in lst] == names
     books = (await admin.get(f"/worlds/{w}/books")).json()
@@ -328,5 +332,5 @@ async def test_json_package_with_outline_keeps_order(admin):
     assert r2.status_code == 200, r2.text
     o2 = r2.json()["outline"]
     assert (o2["books_created"], o2["volumes"], o2["chapters"], o2["foreshadows"], o2["appearances"]) == (0, 0, 0, 0, 0)
-    assert o2["chapters_skipped"] == 2 and o2["foreshadows_skipped"] == 1
+    assert o2["chapters_skipped"] == 2 and o2["foreshadows_skipped"] == 1 and r2.json()["relation_types_added"] == 0
     assert len((await admin.get(f"/worlds/{w}/books")).json()) == 1
