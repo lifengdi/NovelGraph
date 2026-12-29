@@ -195,7 +195,7 @@ async function rotate() {
         <h3>关闭加密口令</h3>
         <p class="small muted">关闭后登录不用再解锁，只能使用不加密的世界。要求你在任何加密世界里都没有正文密钥：先在这些世界的「世界设置 → 加密」里关闭正文加密，或退出这些世界。以后可以随时重新设置。</p>
         <div class="row">
-          <input v-model="offPw" class="input" type="password" placeholder="输入登录密码确认" style="width: 220px" autocomplete="current-password" />
+          <input v-model="offPw" class="input" type="password" placeholder="输入登录密码确认" style="width: $1; max-width: 100%" autocomplete="current-password" />
           <button class="btn sm" :disabled="!offPw || offBusy" @click="disablePass">{{ offBusy ? '处理中…' : '关闭加密口令' }}</button>
         </div>
         <div v-if="offErr" class="err-text" style="margin-top: 6px">{{ offErr }}</div>

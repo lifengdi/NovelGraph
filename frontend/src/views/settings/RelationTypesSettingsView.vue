@@ -79,7 +79,7 @@ async function save() {
           <tbody>
             <tr v-for="(r, i) in rows" :key="r.name">
               <td style="white-space: nowrap"><b>{{ r.name }}</b></td>
-              <td><input v-model="r.color" type="color" :disabled="readonly" :aria-label="`${r.name} 的颜色`" style="width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); background: none" /></td>
+              <td><input v-model="r.color" type="color" :disabled="readonly" :aria-label="`${r.name} 的颜色`" style="width: $1; max-width: 100%; height: 26px; padding: 0; border: 1px solid var(--line); background: none" /></td>
               <td><input v-model="r.symmetric" type="checkbox" :disabled="readonly" :aria-label="`${r.name} 双向`" /></td>
               <td><input v-model="r.temporal" type="checkbox" :disabled="readonly" :aria-label="`${r.name} 必须带章节区间`" /></td>
               <td><input v-model="r.exclusive" type="checkbox" :disabled="readonly" :aria-label="`${r.name} 互斥`" /></td>
@@ -94,7 +94,7 @@ async function save() {
         </table>
       </div>
       <div v-if="!readonly" class="row" style="margin-top: 8px">
-        <input v-model="newName" class="input" style="width: 200px" maxlength="30" placeholder="新关系类型" aria-label="新关系类型" @keydown.enter="add" />
+        <input v-model="newName" class="input" style="width: $1; max-width: 100%" maxlength="30" placeholder="新关系类型" aria-label="新关系类型" @keydown.enter="add" />
         <button class="btn sm pri" @click="add">＋ 添加</button>
       </div>
       <p class="small muted">起点 / 终点留空表示不限类型。已有关系在使用的类型不能删除；改名请新建后迁移。</p>

@@ -219,7 +219,10 @@ img, svg, canvas, video { max-width: 100%; }
   .grid { gap: 10px; }
   .g2, .g3, .split { grid-template-columns: minmax(0, 1fr); }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kv { grid-template-columns: 76px minmax(0, 1fr); }
+  /* 键值/表单网格：手机上标签在上、内容在下（页面里内联写的列宽也一并覆盖） */
+  .kv { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
+  .kv > div:nth-child(odd) { font-size: 12px; font-weight: 500; margin-top: 12px; margin-bottom: 4px; }
+  .kv > div:nth-child(odd):first-child { margin-top: 0; }
   .toolbar { padding: 10px; gap: 8px 12px; }
   .toolbar .grp { flex-wrap: wrap; max-width: 100%; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -243,3 +246,8 @@ img, svg, canvas, video { max-width: 100%; }
   .seg button { padding: 7px 14px; }
   .nav a { padding-top: 12px; padding-bottom: 12px; }
 }
+
+/* 文件选择框：换掉系统原生按钮外观 */
+input[type="file"] { font: inherit; font-size: 13px; color: var(--muted); max-width: 100%; }
+input[type="file"]::file-selector-button { font: inherit; font-size: 13px; margin-right: 10px; min-height: var(--ctl-h); padding: 0 14px; border: 1px solid var(--line); border-radius: var(--ctl-r); background: var(--input-bg); color: var(--text); cursor: pointer; transition: background-color .15s, border-color .15s; }
+input[type="file"]::file-selector-button:hover { background: var(--panel2); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }

@@ -11,6 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ForeshadowDetailModal from '@/components/fb/ForeshadowDetailModal.vue'
 import ForeshadowFormModal from '@/components/fb/ForeshadowFormModal.vue'
+import { useViewport } from '@/composables/useViewport'
 import { errText } from '@/components/fb/util'
 import type { Board, Fs } from '@/components/fb/fsTypes'
 
@@ -18,6 +19,8 @@ type Col = 'pending' | 'overdue' | 'paid'
 const route = useRoute()
 const world = useWorldStore()
 const msg = useMessage()
+const { isPhone } = useViewport()
+const colSel = ref<Col>('pending') // 手机：一次只看一列
 const w = computed(() => route.params.world as string)
 
 const sel = ref('') // '' = 全部书
@@ -117,6 +120,10 @@ async function drop(to: Col) {
   dragOver.value = null
   const d = dragged
   dragged = null
+  await move(d, to)
+}
+/** 拖动和手机上的按钮共用：把伏笔移到另一列 */
+async function move(d: { f: Fs; from: Col } | null, to: Col) {
   if (!d || d.from === to) return
   if (!world.canWrite) return msg.warning('只读角色不能修改伏笔')
   if (to === 'overdue') return msg.warning('超期状态由章节自动判断，不能手动放入；延后计划回收章即可脱离超期')
@@ -138,14 +145,15 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
 
 <template>
   <div>
-    <div class="row" style="margin-bottom: 12px">
+    <div class="row fs-head" style="margin-bottom: 12px">
       <h2 style="margin: 0">伏笔看板</h2>
       <USelect v-model="sel" inline aria-label="选择书">
         <option value="">全部书</option>
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
       </USelect>
       <label class="small muted">当前写到第 <input v-model="cur" class="input" type="number" min="0" style="width: 80px; display: inline-block" @change="onCur" /> 章</label>
-      <span class="muted small">拖动卡片改状态：拖到「已回收」标记回收，拖回「待回收」撤销；超期由章节自动判断</span>
+      <span v-if="!isPhone" class="muted small">拖动卡片改状态：拖到「已回收」标记回收，拖回「待回收」撤销；超期由章节自动判断</span>
+      <span v-else class="muted small">点卡片看详情；用卡片上的按钮标记回收；超期由章节自动判断</span>
       <button v-if="world.canWrite" class="btn sm pri" style="margin-left: auto" @click="newFs">＋ 新建伏笔</button>
     </div>
 
@@ -155,15 +163,25 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
       <EmptyState v-if="!total" title="还没有伏笔" hint="新建一条伏笔，记录埋设章和计划回收章">
         <button v-if="world.canWrite" class="btn pri" @click="newFs">＋ 新建伏笔</button>
       </EmptyState>
-      <div v-else class="kanban">
-        <div v-for="c in cols" :key="c.k" class="col" :class="{ drag: dragOver === c.k }" @dragover.prevent="dragOver = c.k" @dragleave="dragOver = null" @drop.prevent="drop(c.k)">
-          <h3>{{ c.name }}<span class="muted">{{ board[c.k].length }}</span></h3>
+      <div v-if="total && isPhone" class="tabs fs-tabs">
+        <button v-for="c in cols" :key="c.k" :class="{ on: colSel === c.k }" @click="colSel = c.k">{{ c.name }} <span class="muted">{{ board[c.k].length }}</span></button>
+      </div>
+      <div v-if="total" class="kanban">
+        <div v-for="c in cols" v-show="!isPhone || colSel === c.k" :key="c.k" class="col" :class="{ drag: dragOver === c.k }" @dragover.prevent="dragOver = c.k" @dragleave="dragOver = null" @drop.prevent="drop(c.k)">
+          <h3 v-if="!isPhone">{{ c.name }}<span class="muted">{{ board[c.k].length }}</span></h3>
           <div v-for="f in board[c.k]" :key="f.id" class="kc" :class="{ over: c.k === 'overdue' }" :draggable="world.canWrite" tabindex="0" @dragstart="dragStart($event, f, c.k)" @click="openDetail(f.id)" @keyup.enter="openDetail(f.id)">
             <div class="row" style="gap: 4px; flex-wrap: nowrap"><b style="flex: 1">{{ f.title }}</b><span v-if="f.importance && f.importance !== '一般'" class="pill" :class="impTag(f.importance)">{{ f.importance }}</span></div>
             <div class="muted small">埋：第 {{ f.plant_chapter ?? '—' }} 章 → 计划回收：第 {{ f.due_chapter ?? '—' }} 章</div>
             <div v-if="c.k === 'overdue'" class="small" style="color: var(--err)">已超期 {{ overBy(f) }} 章</div>
             <div v-if="f.category || f.entities.length" style="margin-top: 4px">
               <span v-if="f.category" class="tag">{{ f.category }}</span><span v-for="e in f.entities.slice(0, 3)" :key="e.id" class="tag">{{ e.name }}</span>
+            </div>
+            <div v-if="isPhone && world.canWrite && c.k !== 'overdue'" class="fs-ops" @click.stop>
+              <button v-if="c.k === 'pending'" class="btn sm" @click="move({ f, from: c.k }, 'paid')">标为已回收</button>
+              <button v-else class="btn sm" @click="move({ f, from: c.k }, 'pending')">改回待回收</button>
+            </div>
+            <div v-else-if="isPhone && world.canWrite && c.k === 'overdue'" class="fs-ops" @click.stop>
+              <button class="btn sm" @click="move({ f, from: c.k }, 'paid')">标为已回收</button>
             </div>
           </div>
           <div v-if="!board[c.k].length" class="muted small" style="padding: 10px 0">（没有）</div>
@@ -172,7 +190,7 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
       <div v-if="board.dropped.length" style="margin-top: 14px">
         <button class="btn sm" @click="showDropped = !showDropped">{{ showDropped ? '收起' : '展开' }}已放弃（{{ board.dropped.length }}）</button>
         <div v-if="showDropped" class="row" style="margin-top: 8px; align-items: stretch">
-          <div v-for="f in board.dropped" :key="f.id" class="kc" style="width: 260px; cursor: pointer" @click="openDetail(f.id)"><b>{{ f.title }}</b><div class="muted small">埋：第 {{ f.plant_chapter ?? '—' }} 章 → 第 {{ f.due_chapter ?? '—' }} 章</div></div>
+          <div v-for="f in board.dropped" :key="f.id" class="kc fs-dropped" style="cursor: pointer" @click="openDetail(f.id)"><b>{{ f.title }}</b><div class="muted small">埋：第 {{ f.plant_chapter ?? '—' }} 章 → 第 {{ f.due_chapter ?? '—' }} 章</div></div>
         </div>
       </div>
     </template>
@@ -190,5 +208,15 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
 .kc:hover, .kc:focus-visible { border-color: var(--brand); outline: none; }
 .kc.over { border-color: var(--err); }
 .col.drag { outline: 2px dashed var(--brand); }
-@media (max-width: 900px) { .kanban { grid-template-columns: 1fr; } }
+@media (max-width: 1199px) { .kanban { grid-template-columns: repeat(3, minmax(240px, 1fr)); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; } .col { scroll-snap-align: start; } }
+.fs-dropped { width: 260px; }
+.fs-ops { margin-top: 8px; }
+@media (max-width: 767px) {
+  .kanban { display: block; overflow: visible; }
+  .col { min-height: 0; padding: 8px; }
+  .kc { padding: 12px; cursor: pointer; }
+  .fs-ops .btn { width: 100%; }
+  .fs-dropped { width: 100%; }
+  .fs-head > .btn { margin-left: 0 !important; flex: 1 1 100%; }
+}
 </style>

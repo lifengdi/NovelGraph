@@ -66,9 +66,9 @@ const mk = (s: string | null) => {
 <template>
   <div>
     <h2>检索</h2>
-    <form class="row" style="margin-bottom: 14px" @submit.prevent="submit">
-      <input v-model="q" class="input" style="max-width: 460px" placeholder="搜索设定、章节、意思相近的内容……" autofocus />
-      <USelect v-model="type" style="width: 130px" aria-label="限定类型"><option value="">所有类型</option><option v-for="s in sch.schemas" :key="s.type_name" :value="s.type_name">{{ s.type_name }}</option></USelect>
+    <form class="row sr-form" style="margin-bottom: 14px" @submit.prevent="submit">
+      <input v-model="q" class="input sr-q" style="max-width: 460px" placeholder="搜索设定、章节、意思相近的内容……" autofocus />
+      <USelect v-model="type" class="sr-type" style="width: 130px" aria-label="限定类型"><option value="">所有类型</option><option v-for="s in sch.schemas" :key="s.type_name" :value="s.type_name">{{ s.type_name }}</option></USelect>
       <button class="btn pri" type="submit" :disabled="busy">搜索</button>
       <button class="btn" type="button" @click="loadDups">疑似重复设定</button>
     </form>
@@ -116,3 +116,12 @@ const mk = (s: string | null) => {
     </template>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+  .sr-form { gap: 8px; }
+  .sr-q { flex: 1 1 100%; max-width: none !important; }
+  .sr-type { flex: 1 1 120px; width: auto !important; min-width: 0; }
+  .sr-form .btn { flex: none; }
+}
+</style>

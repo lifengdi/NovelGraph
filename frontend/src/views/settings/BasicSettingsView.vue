@@ -97,15 +97,15 @@ async function setArchived(v: boolean) {
           <div><textarea v-model="form.description" class="input" rows="3" :disabled="readonly" aria-label="简介" /></div>
           <div>题材预设</div>
           <div class="row">
-            <input v-model="form.genre" class="input" style="width: 200px" list="fd-genres" :disabled="readonly" aria-label="题材" />
+            <input v-model="form.genre" class="input" style="width: $1; max-width: 100%" list="fd-genres" :disabled="readonly" aria-label="题材" />
             <datalist id="fd-genres"><option v-for="g in GENRES" :key="g" :value="g" /></datalist>
             <span class="muted small">决定新建时默认的设定类型</span>
           </div>
           <div>世界历</div>
           <div class="row">
-            <input v-model="form.calName" class="input" style="width: 140px" placeholder="如：修真历" :disabled="readonly" aria-label="历法名" />
+            <input v-model="form.calName" class="input" style="width: $1; max-width: 100%" placeholder="如：修真历" :disabled="readonly" aria-label="历法名" />
             <span>元年 =</span>
-            <input v-model="form.calEpoch" class="input" style="width: 200px" placeholder="如：主角入宗" :disabled="readonly" aria-label="元年事件" />
+            <input v-model="form.calEpoch" class="input" style="width: $1; max-width: 100%" placeholder="如：主角入宗" :disabled="readonly" aria-label="元年事件" />
           </div>
           <div>书</div>
           <div>

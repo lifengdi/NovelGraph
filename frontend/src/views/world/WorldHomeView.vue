@@ -103,7 +103,7 @@ const keyText = computed(
       <div v-if="showGuide" class="card" style="margin-bottom: 14px; border-color: var(--brand)" data-test="guide">
         <div class="row"><h3 style="margin: 0">开始使用 · 5 步</h3><span class="muted small">{{ steps.filter((s) => s.done).length }} / 5 已完成</span>
           <button class="btn sm" style="margin-left: auto" @click="dismissGuide">不再显示</button></div>
-        <div class="grid" style="grid-template-columns: repeat(5, 1fr); margin-top: 10px">
+        <div class="grid guide-grid" style="margin-top: 10px">
           <div v-for="(s, i) in steps" :key="i" class="sug" style="margin: 0; cursor: pointer" :style="s.done ? 'opacity:.6' : ''" @click="go(s.to)">
             <div><span class="pill" :class="s.done ? 'p-ok' : 'p-info'">{{ s.done ? '✓' : i + 1 }}</span> <b>{{ s.t }}</b></div>
             <div class="small muted" style="margin-top: 4px">{{ s.hint }}</div>
@@ -121,7 +121,7 @@ const keyText = computed(
         <div class="card">
           <h3>最近修改</h3>
           <EmptyState v-if="!d.recent.length" title="还没有修改记录" />
-          <table v-else>
+          <div v-else class="tbl-wrap"><table>
             <tr><th>时间</th><th>对象</th><th>操作</th><th>谁</th></tr>
             <tr v-for="r in d.recent.slice(0, 8)" :key="r.id" class="click" @click="openRecent(r)">
               <td class="small">{{ when(r.at) }}</td>
@@ -129,7 +129,7 @@ const keyText = computed(
               <td>{{ OPS[r.op] ?? r.op }}</td>
               <td class="small">{{ r.actor_name ?? '系统' }}</td>
             </tr>
-          </table>
+          </table></div>
         </div>
         <div class="card">
           <h3>待处理</h3>
@@ -159,7 +159,7 @@ const keyText = computed(
       <div class="card" style="margin-top: 14px">
         <h3>书目</h3>
         <EmptyState v-if="!d.books.length" title="还没有书" hint="用顶部「＋ 新建 → 书」创建。" />
-        <table v-else>
+        <div v-else class="tbl-wrap"><table>
           <tr><th>#</th><th>书名</th><th>章节</th><th>字数</th><th>最近编辑</th><th>简介</th></tr>
           <tr v-for="b in d.books" :key="b.id" class="click" @click="world.selectBook(b.id)">
             <td>{{ b.seq }}</td>
@@ -169,7 +169,7 @@ const keyText = computed(
             <td class="small">{{ b.last_edited ? when(b.last_edited) : '—' }}</td>
             <td class="muted small">{{ b.summary }}</td>
           </tr>
-        </table>
+        </table></div>
       </div>
       <div class="card" style="margin-top: 14px" v-if="Object.keys(d.stats.entities_by_type).length">
         <h3>设定分布</h3>
@@ -180,3 +180,9 @@ const keyText = computed(
     </template>
   </div>
 </template>
+
+<style scoped>
+.guide-grid { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 1199px) { .guide-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 767px) { .guide-grid { grid-template-columns: 1fr; gap: 8px; } }
+</style>

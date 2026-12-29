@@ -89,7 +89,18 @@ onMounted(load)
         <button v-for="(n, k) in KIND" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ n }} ({{ counts[k] ?? 0 }})</button>
       </div>
       <EmptyState v-if="!shown.length" title="回收站是空的" hint="删除的设定、关系、章节、伏笔和地图要素会在这里保留 30 天" icon="🗑" />
-      <table v-else>
+      <div v-if="shown.length" class="tr-cards">
+        <div v-for="r in shown" :key="key(r)" class="tr-card">
+          <div class="tr-top"><b style="flex: 1; min-width: 0; word-break: break-all">{{ r.label || '（无名称）' }}</b><span class="pill p-info">{{ KIND[r.kind] ?? r.kind }}</span></div>
+          <div v-if="r.note" class="small muted" style="margin-top: 4px">{{ r.note }}</div>
+          <div class="small muted" style="margin-top: 4px">{{ fmtTime(r.deleted_at) }} 删除 · 剩余 <span :class="['pill', r.days_left <= 3 ? 'p-warn' : 'p-ok']">{{ r.days_left }} 天</span></div>
+          <div v-if="canWrite || isOwner" class="tr-ops">
+            <button v-if="canWrite" class="btn sm pri" :disabled="busy === key(r)" @click="restore(r)">恢复</button>
+            <button v-if="isOwner" class="btn sm" style="color: var(--err)" :disabled="busy === key(r)" @click="purgeTarget = r">彻底删除</button>
+          </div>
+        </div>
+      </div>
+      <table v-if="shown.length" class="tr-table">
         <thead><tr><th>名称</th><th>类别</th><th>说明</th><th>删除时间</th><th>剩余</th><th></th></tr></thead>
         <tbody>
           <tr v-for="r in shown" :key="key(r)">
@@ -112,3 +123,12 @@ onMounted(load)
     <ConfirmDialog v-model:show="showPurge" title="彻底删除？" :content="`彻底删除「${purgeTarget?.label ?? ''}」？不能撤销；如果还有别的对象引用它，会被拒绝。`" ok-text="彻底删除" danger :loading="!!busy" @ok="purge" />
   </div>
 </template>
+
+<style scoped>
+.tr-cards { display: none; }
+.tr-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+.tr-top { display: flex; align-items: flex-start; gap: 8px; }
+.tr-ops { display: flex; gap: 8px; margin-top: 8px; }
+.tr-ops .btn { flex: 1; }
+@media (max-width: 767px) { .tr-cards { display: grid; gap: 8px; } .tr-table { display: none !important; } }
+</style>

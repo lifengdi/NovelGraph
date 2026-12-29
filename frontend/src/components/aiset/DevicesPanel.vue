@@ -147,9 +147,9 @@ async function saveCfg(d: Device) {
           <div><USelect v-model="form.chat_model" inline><option v-for="m in MODELS" :key="m">{{ m }}</option></USelect>
             <span class="muted small"> 估算内存 {{ GB[form.chat_model ?? ''] ?? 6 }} GB（Q4）+ 向量模型约 1.2 GB</span></div>
           <div>向量模型</div><div><b>bge-m3</b>（1024 维）<span class="muted small">一期固定，不可更换</span></div>
-          <div>上下文</div><div><input v-model.number="form.num_ctx" class="btn" type="number" min="2048" step="1024" style="width: 100px" /> token</div>
+          <div>上下文</div><div><input v-model.number="form.num_ctx" class="btn" type="number" min="2048" step="1024" style="width: $1; max-width: 100%" /> token</div>
           <div>常驻内存</div><div><USelect v-model="form.keep_alive" inline><option v-for="k in ['0', '5m', '10m', '30m', '-1']" :key="k">{{ k }}</option></USelect> <span class="muted small">-1 = 一直常驻</span></div>
-          <div>同时加载</div><div><input v-model.number="form.max_loaded" class="btn" type="number" min="1" max="4" style="width: 70px" /> 个模型 <span class="muted small">本机内存紧，建议 1</span></div>
+          <div>同时加载</div><div><input v-model.number="form.max_loaded" class="btn" type="number" min="1" max="4" style="width: $1; max-width: 100%" /> 个模型 <span class="muted small">本机内存紧，建议 1</span></div>
           <div>夜间窗口</div><div><label><input v-model="nightOn" type="checkbox" /> 批量任务只在</label> <input v-model="nightFrom" class="btn" type="time" /> – <input v-model="nightTo" class="btn" type="time" /> 运行</div>
           <div></div><div><button class="btn sm pri" @click="saveCfg(d)">保存配置</button></div>
         </div>
@@ -168,7 +168,7 @@ async function saveCfg(d: Device) {
     </div>
   </div>
 
-  <div v-if="adding" class="card" style="position: fixed; z-index: 50; left: 50%; top: 20%; transform: translateX(-50%); width: 460px; box-shadow: var(--shadow)" role="dialog" aria-label="添加设备">
+  <div v-if="adding" class="card" style="position: fixed; z-index: 50; left: 50%; top: 20%; transform: translateX(-50%); width: 460px; max-width: calc(100vw - 24px); max-height: 80vh; overflow: auto; box-shadow: var(--shadow)" role="dialog" aria-label="添加设备">
     <template v-if="!token">
       <h3>添加设备</h3>
       <p class="small muted">给这台电脑起个名字，方便以后辨认。权限为：领取任务、读章节密文、提交建议。</p>

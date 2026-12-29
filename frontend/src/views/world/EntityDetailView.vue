@@ -200,19 +200,19 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
   <LoadingSkeleton v-if="loading && !d" :rows="8" />
   <div v-else-if="err" class="banner err">{{ err }} <button class="btn sm" @click="router.push({ name: 'entities', params: { world: w } })">回设定库</button></div>
   <div v-else-if="d && e" class="card">
-    <div class="row">
+    <div class="row ed-head">
       <button class="btn sm" :title="canBack ? '返回上一页' : '回到设定库'" @click="goBack">← 返回</button>
-      <h2 style="margin: 0">{{ e.name }}</h2>
+      <h2 class="ed-name" style="margin: 0">{{ e.name }}</h2>
       <span class="tag" :style="{ background: sch.color(e.type), color: '#fff', margin: 0 }">{{ e.type }}</span>
       <span v-for="t in e.tags" :key="t" class="tag" style="margin: 0">{{ t }}</span>
-      <span class="muted small" style="margin-left: auto">版本 {{ e.version }} · {{ when(e.updated_at) }} 修改</span>
-      <template v-if="canWrite">
+      <span class="muted small ed-ver" style="margin-left: auto">版本 {{ e.version }} · {{ when(e.updated_at) }} 修改</span>
+      <div v-if="canWrite" class="row ed-act" style="gap: 6px">
         <button class="btn sm" @click="showEdit = true">编辑</button>
         <button class="btn sm" @click="showEv = true">＋ 经历</button>
         <button class="btn sm" @click="showSt = true">＋ 状态变化</button>
         <button class="btn sm" @click="showRel = true">＋ 关系</button>
         <button class="btn sm" style="color: var(--err)" @click="showDel = true">删除</button>
-      </template>
+      </div>
     </div>
     <InlineText style="margin-top: 10px" label="摘要" :model-value="e.summary" :can-edit="canWrite" :min-rows="6" :markdown="false" :save="(t) => saveField('summary', t)" @conflict="load" />
     <div class="tabs" role="tablist">
@@ -240,8 +240,8 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
     <template v-if="tab === '当前状态'">
       <div v-if="!world.bookId" class="banner">请先在顶栏选一本书，状态按书和章节切片。</div>
       <template v-else>
-        <div class="row" style="margin-bottom: 10px">
-          查看《{{ world.book?.name }}》第 <input v-model.number="ch" type="range" min="1" :max="maxCh" style="width: 300px" aria-label="章节" /> <b>{{ ch }}</b> 章时的状态
+        <div class="row ed-ch" style="margin-bottom: 10px">
+          查看《{{ world.book?.name }}》第 <input v-model.number="ch" type="range" min="1" :max="maxCh" class="ed-range" style="width: 300px" aria-label="章节" /> <b>{{ ch }}</b> 章时的状态
           <button class="btn sm" @click="router.push({ name: 'compare', params: { world: w }, query: { entity: e.id, a: `${world.bookId}:${Math.max(1, ch - 10)}`, b: `${world.bookId}:${ch}` } })">与前 10 章对比</button>
         </div>
         <div v-if="Object.keys(slicedState).length" class="kv"><template v-for="(v, k) in slicedState" :key="k"><div>{{ k }}</div><div>{{ fmt(v) }}</div></template></div>
@@ -272,7 +272,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
     <template v-if="tab === '状态演化'">
       <EmptyState v-if="!evo.length" title="还没有状态记录" hint="用「＋ 状态变化」记录从某一章起的境界、所在、身份等。" />
       <template v-else>
-        <div style="overflow: auto">
+        <div class="tbl-wrap">
           <table>
             <tr><th>章</th><th v-for="k in evoKeys" :key="k">{{ k }}</th><th>说明</th></tr>
             <tr v-for="x in evo" :key="x.s.chapter_id" class="click" @click="jump(x.s.chapter_no)">
@@ -330,3 +330,16 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
     <ConfirmDialog v-model:show="showDel" title="放进回收站？" :content="`把「${e.name}」放进回收站？相关关系保留，30 天内可以在回收站恢复。`" ok-text="放进回收站" danger :loading="busy" @ok="trash" />
   </div>
 </template>
+
+<style scoped>
+.ed-range { max-width: 100%; }
+@media (max-width: 767px) {
+  .ed-head { gap: 8px; }
+  .ed-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 20px; }
+  .ed-ver { margin-left: 0 !important; flex: 1 1 100%; order: 9; }
+  .ed-act { flex: 1 1 100%; order: 10; gap: 6px; }
+  .ed-act .btn { flex: 1 1 auto; min-height: 38px; }
+  .ed-ch { gap: 8px; }
+  .ed-range { flex: 1 1 100%; width: 100% !important; }
+}
+</style>

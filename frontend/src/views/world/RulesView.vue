@@ -105,15 +105,27 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
     <template v-else>
       <div class="card">
         <div class="row" style="margin-bottom: 8px">
-          <div class="tabs" style="margin: 0; border: 0">
+          <div class="tabs rl-tabs" style="margin: 0; border: 0">
             <button v-for="(n, k) in ST" :key="k" :class="{ on: status === k }" @click="status = k">{{ n }} {{ counts[k] || '' }}</button>
           </div>
-          <USelect v-model="sev" inline aria-label="按级别筛选" style="margin-left: auto">
+          <USelect v-model="sev" inline aria-label="按级别筛选" class="rl-sev" style="margin-left: auto">
             <option value="">全部级别</option><option value="error">错误</option><option value="warn">警告</option><option value="info">提示</option>
           </USelect>
         </div>
         <EmptyState v-if="!items.length" :title="status === 'open' ? '没有待处理的问题' : '这里没有记录'" :hint="status === 'open' ? '点「全量检查」重新扫描一遍。' : ''" icon="✅" />
-        <table v-else>
+        <div v-else class="rl-cards">
+          <div v-for="v in shown" :key="v.id" class="rl-card">
+            <div class="rl-top"><span class="pill" :class="LV[v.severity][0]">{{ LV[v.severity][1] }}</span><span class="small muted">{{ tpl(v.template) }}</span><span class="small muted" style="margin-left: auto">{{ when(v.found_at) }}</span></div>
+            <div style="margin: 6px 0">{{ v.message }}</div>
+            <div><a v-for="s in v.subjects" :key="s.id" href="#" class="tag" style="text-decoration: none" @click.prevent="locate(s)">{{ s.name ?? '（已删除）' }}<span v-if="s.type" class="muted small"> {{ s.type }}</span></a></div>
+            <div class="rl-ops">
+              <button v-if="v.subjects[0] && v.subjects[0].kind !== 'unknown'" class="btn sm" @click="locate(v.subjects[0])">定位</button>
+              <button v-if="v.status === 'open'" class="btn sm" :disabled="!canWrite" @click="act(v, 'ignore')">忽略</button>
+              <button v-else class="btn sm" :disabled="!canWrite" @click="act(v, 'reopen')">重新打开</button>
+            </div>
+          </div>
+        </div>
+        <table v-if="items.length" class="rl-table">
           <tr><th>级别</th><th>规则</th><th>问题</th><th>位置</th><th>发现时间</th><th></th></tr>
           <tr v-for="v in shown" :key="v.id">
             <td><span class="pill" :class="LV[v.severity][0]">{{ LV[v.severity][1] }}</span></td>
@@ -136,7 +148,7 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
       <div class="card" style="margin-top: 14px">
         <h3>启用的规则 <span class="muted small">{{ isOwner ? '勾选即启用或停用' : '只有所有者能改规则' }}</span></h3>
         <div class="small">
-          <label v-for="r in rules" :key="r.id" style="display: inline-block; width: 32%; margin-bottom: 4px">
+          <label v-for="r in rules" :key="r.id" class="rl-rule">
             <input type="checkbox" :checked="r.enabled" :disabled="!isOwner" @change="toggle(r)" />
             <code>{{ r.template }}</code> {{ tpl(r.template) }} <span class="pill" :class="LV[r.severity as 'error' | 'warn' | 'info']?.[0]">{{ LV[r.severity as 'error' | 'warn' | 'info']?.[1] }}</span>
           </label>
@@ -146,3 +158,20 @@ const shown = computed(() => [...items.value].sort((a, b) => ['error', 'warn', '
     </template>
   </div>
 </template>
+
+<style scoped>
+.rl-cards { display: none; }
+.rl-rule { display: inline-block; width: 32%; margin-bottom: 4px; }
+.rl-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+.rl-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rl-ops { display: flex; gap: 8px; margin-top: 8px; }
+.rl-ops .btn { flex: 1; }
+@media (max-width: 1199px) { .rl-rule { width: 48%; } }
+@media (max-width: 767px) {
+  .rl-cards { display: grid; gap: 8px; }
+  .rl-table { display: none; }
+  .rl-rule { display: flex; width: 100%; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; min-height: 40px; }
+  .rl-rule code { word-break: break-all; }
+  .rl-tabs { width: 100%; }
+}
+</style>

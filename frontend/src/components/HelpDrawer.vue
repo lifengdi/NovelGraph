@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { NDrawer, NDrawerContent } from 'naive-ui'
+import { computed } from 'vue'
 import { useUiStore } from '@/stores/ui'
+import { useViewport } from '@/composables/useViewport'
 
 const ui = useUiStore()
+const { isPhone } = useViewport()
+// 手机全屏，其余 440px
+const drawerW = computed(() => (isPhone.value ? '100%' : 440))
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const mod = mac ? '⌘' : 'Ctrl'
 const keys: [string, string][] = [
@@ -33,7 +38,7 @@ function restart() {
 </script>
 
 <template>
-  <NDrawer v-model:show="ui.helpOpen" :width="440" placement="right">
+  <NDrawer v-model:show="ui.helpOpen" :width="drawerW" placement="right">
     <NDrawerContent title="帮助" closable>
       <h3>快捷键</h3>
       <table>

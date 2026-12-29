@@ -63,7 +63,7 @@ async function save() {
         <div>头像</div>
         <div class="row">
           <span class="avatar"><img v-if="isUrl" :src="avatar.trim()" alt="头像"><template v-else>{{ initial }}</template></span>
-          <input v-model="avatar" class="input" style="flex: 1; min-width: 220px" maxlength="500" placeholder="图片链接（https://…）或一个字 / 表情" data-testid="avatar">
+          <input v-model="avatar" class="input" style="flex: 1; min-width: min(220px, 100%)" maxlength="500" placeholder="图片链接（https://…）或一个字 / 表情" data-testid="avatar">
           <button v-if="avatar" class="btn sm" @click="avatar = ''">清除</button>
         </div>
         <div>角色</div>

@@ -90,27 +90,27 @@ const typeLabel = computed(() => curType.value || '全部')
 </script>
 
 <template>
-  <div class="split" style="grid-template-columns: 250px 1fr">
-    <div class="card" style="align-self: start">
-      <button class="btn" style="width: 100%; text-align: left; margin-bottom: 6px" :class="{ pri: !curType }" @click="curType = ''">全部设定 <span class="small" style="float: right">{{ total }}</span></button>
-      <template v-for="g in sch.groups" :key="g.name">
-        <div style="font-size: 11px; color: var(--muted); margin: 8px 0 3px">{{ g.name }}</div>
-        <button v-for="t in g.types" :key="t.type_name" class="btn" :class="{ pri: curType === t.type_name }" style="margin: 0 4px 4px 0; padding: 4px 8px" @click="curType = t.type_name">
+  <div class="split ent-split">
+    <div class="card cats" style="align-self: start">
+      <button class="btn cat-all" :class="{ pri: !curType }" @click="curType = ''">全部设定 <span class="small cat-n">{{ total }}</span></button>
+      <div v-for="g in sch.groups" :key="g.name" class="cat-g">
+        <div class="cat-gn">{{ g.name }}</div>
+        <button v-for="t in g.types" :key="t.type_name" class="btn cat-b" :class="{ pri: curType === t.type_name }" @click="curType = t.type_name">
           <span class="dot" :style="{ background: sch.color(t.type_name) }" /> {{ t.type_name }} {{ counts[t.type_name] ?? 0 }}
         </button>
-      </template>
+      </div>
     </div>
 
-    <div>
-      <div class="row" style="margin-bottom: 12px">
+    <div style="min-width: 0">
+      <div class="row ent-bar" style="margin-bottom: 12px">
         <h2 style="margin: 0">{{ typeLabel }}</h2>
-        <input v-model="kw" class="input" style="width: 220px" placeholder="关键字（名称、别名、简介）" />
-        <USelect v-model="tag" style="width: 140px" aria-label="按标签筛选">
+        <input v-model="kw" class="input ent-kw" style="width: 220px" placeholder="关键字（名称、别名、简介）" />
+        <USelect v-model="tag" class="ent-tag" style="width: 140px" aria-label="按标签筛选">
           <option value="">全部标签</option>
           <option v-for="t in allTags" :key="t" :value="t">{{ t }}</option>
         </USelect>
         <label class="small"><input v-model="onlyBook" type="checkbox" :disabled="!world.bookId" /> 只看本书出场</label>
-        <span style="margin-left: auto" class="row">
+        <span style="margin-left: auto" class="row ent-act">
           <button class="btn" @click="router.push({ name: 'codex', params: { world: w } })">📑 设定本</button>
           <button v-if="canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
         </span>
@@ -120,7 +120,7 @@ const typeLabel = computed(() => curType.value || '全部')
       <EmptyState v-else-if="!rows.length" :title="kw || tag || onlyBook ? '没有符合条件的设定' : `还没有${curType || ''}设定`" hint="可以新建，或从「导入导出」导入设定 Markdown。">
         <button v-if="canWrite" class="btn pri" @click="openForm(curType)">＋ 新建{{ curType }}</button>
       </EmptyState>
-      <div v-else class="grid" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
+      <div v-else class="grid" style="grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 10px">
         <div v-for="e in rows" :key="e.id" class="card click" style="cursor: pointer; padding: 12px" tabindex="0" @click="open(e.id)" @keydown.enter="open(e.id)">
           <div class="row" style="gap: 6px">
             <b>{{ e.name }}</b>
@@ -136,3 +136,28 @@ const typeLabel = computed(() => curType.value || '全部')
     <EntityFormModal v-model:show="showForm" :world-id="w" :preset-type="formType" @saved="saved" />
   </div>
 </template>
+
+<style scoped>
+.ent-split { grid-template-columns: 250px minmax(0, 1fr); }
+.cat-all { width: 100%; text-align: left; margin-bottom: 6px; }
+.cat-n { float: right; }
+.cat-gn { font-size: 11px; color: var(--muted); margin: 8px 0 3px; }
+.cat-b { margin: 0 4px 4px 0; padding: 4px 8px; }
+@media (max-width: 767px) {
+  .ent-split { grid-template-columns: minmax(0, 1fr); }
+  /* 手机：分类栏变成可横滑的一条，分组名内联，列表单列 */
+  .cats { min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; scroll-snap-type: x proximity; margin: 0 -2px; }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat-all { width: auto; margin: 0; flex: none; white-space: nowrap; }
+  .cat-n { float: none; margin-left: 4px; }
+  .cat-g { display: flex; align-items: center; gap: 6px; flex: none; padding-left: 8px; border-left: 1px solid var(--line); }
+  .cat-gn { margin: 0; white-space: nowrap; }
+  .cat-b { margin: 0; flex: none; white-space: nowrap; min-height: 36px; padding: 4px 12px; scroll-snap-align: start; }
+  .ent-bar { gap: 8px; }
+  .ent-bar h2 { flex: 1 1 100%; font-size: 18px; }
+  .ent-kw { flex: 1 1 100%; width: 100% !important; }
+  .ent-tag { flex: 1 1 140px; width: auto !important; min-width: 0; }
+  .ent-act { margin-left: 0 !important; flex: 1 1 100%; }
+  .ent-act .btn { flex: 1; }
+}
+</style>

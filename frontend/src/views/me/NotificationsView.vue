@@ -148,7 +148,7 @@ onMounted(() => {
           </tbody>
         </table>
         <form class="row" style="margin-top: 8px" @submit.prevent="saveHook">
-          Webhook 地址 <input v-model="hook" class="input" style="flex: 1; min-width: 260px" maxlength="500" placeholder="https://…（可空）" data-testid="webhook">
+          Webhook 地址 <input v-model="hook" class="input" style="flex: 1; min-width: min(260px, 100%)" maxlength="500" placeholder="https://…（可空）" data-testid="webhook">
           <button class="btn sm pri" :disabled="saving">保存</button>
         </form>
         <p class="small muted">开启的事件同时发到站内通知和 Webhook（填了地址才会发）。</p>

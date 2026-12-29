@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import USelect from '@/components/ui/USelect.vue'
+import UDrawer from '@/components/ui/UDrawer.vue'
+import { useViewport } from '@/composables/useViewport'
 // 章节编辑（app3.js loadCh/updateAppear/mentionHTML、app5.js renderEdPanel、app9.js 同步与审核、app10.js 草稿）。
 // 正文只在浏览器里加解密（crypto.md）；草稿存 IndexedDB 且用 DEK 加密；保存后按段落哈希算出改动段落触发 AI 同步。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -31,6 +33,8 @@ const msg = useMessage()
 const world = useWorldStore()
 const ring = useKeyringStore()
 const ui = useUiStore()
+const { isCompact, isPhone } = useViewport()
+const sideShow = ref(false) // 手机 / 平板：章节资料放进抽屉
 
 const wid = computed(() => String(route.params.world))
 const cid = computed(() => String(route.params.id))
@@ -496,19 +500,22 @@ void words
     <div v-else-if="loadErr" class="banner err">{{ loadErr }} <button class="btn sm" @click="load">重试</button></div>
     <div v-else-if="ch" class="ed-grid">
       <div style="min-width: 0">
-        <div class="row" style="margin-bottom: 10px">
-          <USelect :width="340" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
+        <div class="ed-bar">
+          <USelect class="ed-sel" :width="isPhone ? '100%' : 340" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
             <option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}（{{ c.word_count }} 字）</option>
           </USelect>
-          <span v-if="encrypted" class="lock">🔒 保存时在浏览器加密（AES-256-GCM）</span>
-          <span v-else class="lock off">未加密的世界：正文明文存放，云端可检索</span>
-          <span class="pill" :class="stateCls" data-testid="save-state">{{ stateText }}</span>
-          <span class="muted small">{{ wordNow }} 字<template v-if="ch.target_words"> / 目标 {{ ch.target_words }}</template></span>
-          <span style="margin-left: auto" class="row">
+          <div class="ed-status">
+            <span v-if="encrypted" class="lock">🔒 {{ isPhone ? '已加密' : '保存时在浏览器加密（AES-256-GCM）' }}</span>
+            <span v-else class="lock off">{{ isPhone ? '明文存放' : '未加密的世界：正文明文存放，云端可检索' }}</span>
+            <span class="pill" :class="stateCls" data-testid="save-state">{{ stateText }}</span>
+            <span class="muted small">{{ wordNow }} 字<template v-if="ch.target_words"> / 目标 {{ ch.target_words }}</template></span>
+          </div>
+          <div class="ed-actions">
             <SyncPanel ref="syncRef" :world-id="wid" :chapter-id="ch.id" :paragraphs="paragraphs" :id-name="idName" :dek-of="dekOf" :world-kv="world.keyVersion" :can-write="world.canWrite" :mode="syncMode" @changed="sideTick++" />
+            <button v-if="isCompact" class="btn" data-testid="side-btn" @click="sideShow = true">章节资料</button>
             <button class="btn" @click="revShow = true">修订历史</button>
-            <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn" @click="save('manual')">保存（⌘S）</button>
-          </span>
+            <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn" @click="save('manual')">{{ isPhone ? '保存' : '保存（⌘S）' }}</button>
+          </div>
         </div>
 
         <div v-if="rollbackWarn" class="banner err" role="alert" data-testid="rollback-warn">{{ rollbackWarn }}</div>
@@ -522,14 +529,17 @@ void words
         </div>
 
         <EditorContent :editor="editor" />
-        <div class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，按个人偏好的间隔自动保存到云端。</div>
+        <div v-if="!isPhone" class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，按个人偏好的间隔自动保存到云端。</div>
       </div>
 
-      <div class="card ed-side">
+      <div v-if="!isCompact" class="card ed-side">
         <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" @meta="onMeta" @open-entity="openEntity" />
       </div>
     </div>
 
+    <UDrawer v-if="isCompact && ch" v-model:show="sideShow" :title="`第 ${ch.no} 章 · 章节资料`" :width="460">
+      <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" @meta="onMeta" @open-entity="(id: string) => { sideShow = false; openEntity(id) }" />
+    </UDrawer>
     <MergeView v-model:show="mergeShow" v-bind="merge" @choose="onMergeChoose" />
     <RevisionsPanel v-if="ch" v-model:show="revShow" :world-id="wid" :ch="ch" :current="getMd()" :dek-of="dekOf" :can-write="world.canWrite && !readonly" @restore="onRestore" />
   </div>
@@ -539,11 +549,28 @@ void words
 .ProseMirror { outline: none; }
 .ed-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 440px); gap: 16px; align-items: start; }
 .ed-side { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow: auto; padding: 14px; }
-@media (max-width: 1100px) { .ed-grid { grid-template-columns: 1fr; } .ed-side { position: static; max-height: none; } }
+@media (max-width: 1199px) { .ed-grid { grid-template-columns: minmax(0, 1fr); } }
+.ed-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.ed-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ed-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .editor { min-height: calc(100vh - 230px); padding: 20px 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--ng-editor-font-size, 15px); line-height: 1.9; box-sizing: border-box; }
 .editor p { margin: 0 0 1em; }
 .editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .editor .mention { background: var(--brand2); color: var(--brand); border-radius: 4px; padding: 0 3px; cursor: pointer; }
 .editor-view p { margin: 0 0 1em; line-height: 1.9; font-size: var(--ng-editor-font-size, 15px); }
 .editor[contenteditable='false'] { background: var(--panel2); }
+@media (max-width: 1199px) {
+  .editor { min-height: calc(100dvh - 260px); }
+}
+@media (max-width: 767px) {
+  /* 手机：正文全宽、字号行距适合阅读；动态视口高度，软键盘弹出时不被遮挡 */
+  .ed-sel { flex: 1 1 100%; }
+  .ed-actions { flex: 1 1 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .ed-actions::-webkit-scrollbar { display: none; }
+  .ed-actions > *, .ed-actions .row { flex: none; flex-wrap: nowrap; white-space: nowrap; }
+  .ed-actions .btn { white-space: nowrap; }
+  .editor { margin: 0 -12px; border-left: 0; border-right: 0; border-radius: 0; padding: 16px 16px 40dvh; min-height: calc(100dvh - 220px); font-size: max(17px, var(--ng-editor-font-size, 15px)); line-height: 1.95; letter-spacing: .02em; text-align: justify; }
+  .editor p { margin-bottom: 1.1em; }
+  .ProseMirror { scroll-margin-bottom: 40dvh; }
+}
 </style>

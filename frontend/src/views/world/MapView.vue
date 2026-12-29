@@ -11,6 +11,7 @@ import { api, ConflictError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import { useViewport } from '@/composables/useViewport'
 import { centroid, esc, lineXY, pointXY, reached, samePt, stopChapters, type Feature, type Layer, type Pt } from '@/components/map/mapModel'
 
 interface Ent { id: string; type: string; name: string; summary: string | null; attrs: Record<string, unknown>; version: number }
@@ -26,6 +27,7 @@ const HINT: Record<Mode, string> = {
 }
 
 const world = useWorldStore()
+const { isPhone, isCompact } = useViewport()
 const router = useRouter()
 const msg = useMessage()
 const wid = computed(() => world.current?.id ?? '')
@@ -544,15 +546,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
-    <div class="row" style="margin-bottom: 8px">
+  <div class="map-page">
+    <div class="row map-head" style="margin-bottom: 8px">
       <h2 style="margin: 0">地图</h2>
       <template v-if="layers.length">
-        <USelect v-model="layerId" inline aria-label="选择地图"><option v-for="l in layers" :key="l.id" :value="l.id">{{ treeLabel(l) }}</option></USelect>
+        <USelect v-model="layerId" inline class="map-layer" aria-label="选择地图"><option v-for="l in layers" :key="l.id" :value="l.id">{{ treeLabel(l) }}</option></USelect>
         <span v-if="parentLayer" class="small">↑ <a href="#" @click.prevent="layerId = parentLayer.id">{{ parentLayer.name }}</a></span>
         <span v-if="children.length" class="small muted">子图：<a v-for="c in children" :key="c.id" href="#" style="margin-right: 6px" @click.prevent="layerId = c.id">{{ c.name }}</a></span>
       </template>
-      <span style="margin-left: auto" class="row">
+      <span style="margin-left: auto" class="row map-admin">
         <template v-if="canWrite">
           <button class="btn sm" @click="openUpload(false)">＋ 新建地图 / 子图</button>
           <button v-if="layer" class="btn sm" @click="openUpload(true)">{{ layer.has_image === false ? "上传底图" : "换底图" }}</button>
@@ -571,26 +573,47 @@ onBeforeUnmount(() => {
       </EmptyState>
     </div>
     <template v-else>
-      <div class="gtool row" style="margin-bottom: 6px">
+      <div class="gtool row map-ch" style="margin-bottom: 6px">
         <b>{{ layer?.name }}</b>
-        {{ world.book ? `《${world.book.name}》` : '' }}行进到第 <input v-model.number="chapterN" type="range" min="1" :max="maxCh" aria-label="回放章节" style="width: 220px" /> <b>{{ chapterN }}</b> 章
+        {{ world.book ? `《${world.book.name}》` : '' }}行进到第 <input v-model.number="chapterN" type="range" min="1" :max="maxCh" aria-label="回放章节" class="map-ch-r" style="width: 220px" /> <b>{{ chapterN }}</b> 章
         <button class="btn sm" @click="play">{{ playing ? '■ 停止' : '▶ 回放路线' }}</button>
       </div>
-      <div class="row" style="margin-bottom: 4px">
-        <button v-for="[k, n, w] in MODES" :key="k" class="btn sm" :class="{ pri: mode === k }" :disabled="w && !canWrite" @click="mode = k">{{ n }}</button>
-        <span style="margin-left: auto" class="row">
+      <div class="map-dock">
+       <div v-if="isPhone && mode === 'region' && drawPts.length" class="dock-draw">
+         <span class="small">已点 {{ drawPts.length }} 个顶点</span>
+         <button class="btn sm" @click="drawPts = []">撤销</button><button class="btn sm pri" @click="finishRegion">完成区域</button>
+       </div>
+       <div class="row map-modes" style="margin-bottom: 4px">
+        <button v-for="[k, n, w] in MODES" :key="k" class="btn sm map-mode" :class="{ pri: mode === k }" :disabled="w && !canWrite" :aria-pressed="mode === k" @click="mode = k"><span class="mi">{{ n.split(' ')[0] }}</span><span class="mt">{{ n.split(' ')[1] }}</span></button>
+        <span style="margin-left: auto" class="row map-zoomrow">
           <button class="btn sm" @click="zoomBy(0.5)">＋ 放大</button><button class="btn sm" @click="zoomBy(-0.5)">－ 缩小</button><button class="btn sm" @click="resetView">⤢ 复位</button>
           <span class="small muted">{{ zoomPct }}%</span>
         </span>
+       </div>
       </div>
       <div class="small muted" style="margin-bottom: 8px">
-        {{ HINT[mode] }}
-        <template v-if="mode === 'region' && drawPts.length"> · 已点 {{ drawPts.length }} 个
+        {{ isPhone && mode === 'view' ? '单指拖动平移，双指捏合缩放，点地点看详情；点底部工具条切换编辑' : HINT[mode] }}
+        <template v-if="mode === 'region' && drawPts.length && !isPhone"> · 已点 {{ drawPts.length }} 个
           <button class="btn sm pri" @click="finishRegion">完成区域</button> <button class="btn sm" @click="drawPts = []">撤销</button></template>
       </div>
 
-      <div class="grid" style="grid-template-columns: 1fr 300px; align-items: start">
-        <div class="card" style="padding: 8px"><div ref="mapEl" class="ng-map" aria-label="地图画布" /></div>
+      <div class="grid map-grid">
+        <div class="card map-card" style="padding: 8px; position: relative">
+          <div ref="mapEl" class="ng-map" aria-label="地图画布" style="touch-action: none" />
+          <div v-if="isPhone" class="map-fab">
+            <button class="btn sm" aria-label="放大" @click="zoomBy(0.5)">＋</button>
+            <button class="btn sm" aria-label="缩小" @click="zoomBy(-0.5)">－</button>
+            <button class="btn sm" aria-label="复位" @click="resetView">⤢</button>
+          </div>
+          <div v-if="isCompact && selPlace" class="map-sel">
+            <div class="map-sel-t"><b>{{ nameOf(selPlace) }}</b><span v-if="selEnt" class="muted small"> {{ selEnt.type }}</span></div>
+            <div v-if="selEnt?.summary" class="small muted map-sel-s">{{ selEnt.summary }}</div>
+            <div class="row" style="gap: 6px; margin-top: 6px">
+              <button v-if="selEnt" class="btn sm pri" @click="openEntity(selEnt.id)">打开设定</button>
+              <button class="btn sm" @click="sel = null">关闭</button>
+            </div>
+          </div>
+        </div>
         <div>
           <div class="card" style="margin-bottom: 12px">
             <template v-if="selPlace">
@@ -707,6 +730,43 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+.map-grid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+.map-fab, .map-sel, .dock-draw, .map-mode .mt { display: none; }
+.map-mode .mi { margin-right: 4px; }
+.map-mode .mt { display: inline; }
+@media (max-width: 1023px) { .map-grid { grid-template-columns: minmax(0, 1fr); } .ng-map { height: 62vh !important; min-height: 380px; } }
+@media (pointer: coarse) {
+  .ng-pl-w::after { content: ''; position: absolute; left: -14px; top: -14px; width: 42px; height: 42px; }
+  .ng-pl-dot { width: 18px; height: 18px; margin: -2px; }
+}
+@media (max-width: 767px) {
+  .map-page { padding-bottom: 76px; }
+  .map-head { gap: 6px; }
+  .map-head h2 { flex: none; }
+  .map-layer { flex: 1; min-width: 0; }
+  .map-admin { margin-left: 0 !important; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .map-admin::-webkit-scrollbar { display: none; }
+  .map-admin .btn { flex: none; white-space: nowrap; min-height: 36px; }
+  .map-ch { gap: 6px; }
+  .map-ch-r { flex: 1 1 100%; width: 100% !important; order: 3; }
+  .ng-map { height: calc(100dvh - 450px) !important; min-height: 300px; }
+  .map-card { padding: 4px !important; }
+  .map-fab { display: flex; flex-direction: column; gap: 6px; position: absolute; z-index: 500; right: 12px; top: 12px; }
+  .map-fab .btn { width: 40px; min-height: 40px; padding: 0; background: var(--panel); box-shadow: 0 1px 4px rgba(15, 23, 42, .2); }
+  .map-sel { display: block; position: absolute; z-index: 500; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(15, 23, 42, .22); }
+  .map-sel-s { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* 编辑工具：固定在底部标签栏上方的工具条，可横滑 */
+  .map-dock { position: fixed; z-index: 28; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -4px 14px rgba(15, 23, 42, .08); }
+  .dock-draw { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); justify-content: flex-end; }
+  .dock-draw .small { margin-right: auto; }
+  .dock-draw .btn { min-height: 36px; }
+  .map-modes { flex-wrap: nowrap !important; gap: 4px; overflow-x: auto; margin: 0 !important; padding: 6px 8px; scrollbar-width: none; }
+  .map-modes::-webkit-scrollbar { display: none; }
+  .map-mode { flex: none; display: inline-flex; flex-direction: column; align-items: center; gap: 0; min-width: 64px; min-height: 46px; padding: 4px 8px; line-height: 1.25; }
+  .map-mode .mi { margin: 0; font-size: 17px; }
+  .map-mode .mt { font-size: 11px; white-space: nowrap; }
+  .map-zoomrow { display: none !important; }
+}
 .ng-map { height: 540px; border-radius: 6px; background: #f3efe3; }
 .ng-pl-w { position: relative; }
 .ng-pl-dot { display: block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 2px rgba(0, 0, 0, .5); }

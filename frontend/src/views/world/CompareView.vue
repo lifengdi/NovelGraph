@@ -61,13 +61,13 @@ const bookName = (id: string) => world.books.find((b) => b.id === id)?.name ?? '
   <div>
     <h2>对比</h2>
     <div class="card" style="margin-bottom: 14px">
-      <div class="row" style="align-items: flex-end; gap: 14px">
-        <div class="field" style="width: 220px; margin: 0"><span>设定</span><EntityPicker v-model="entity" :world-id="w" /></div>
+      <div class="row cmp-form" style="align-items: flex-end; gap: 14px">
+        <div class="field cmp-ent" style="width: 220px; margin: 0"><span>设定</span><EntityPicker v-model="entity" :world-id="w" /></div>
         <div v-for="k in (['a', 'b'] as const)" :key="k" class="field" style="margin: 0">
           <span>时间点 {{ k.toUpperCase() }}</span>
-          <div class="row" style="gap: 6px">
-            <USelect v-model="pt[k].book" style="width: 140px"><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect>
-            第 <USelect v-model.number="pt[k].no" style="width: 90px"><option v-for="c in chs[pt[k].book] ?? []" :key="c.id" :value="c.no">{{ c.no }}</option></USelect> 章
+          <div class="row cmp-pt" style="gap: 6px; flex-wrap: nowrap">
+            <USelect v-model="pt[k].book" class="cmp-book" style="width: 140px"><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect>
+            第 <USelect v-model.number="pt[k].no" class="cmp-no" style="width: 90px"><option v-for="c in chs[pt[k].book] ?? []" :key="c.id" :value="c.no">{{ c.no }}</option></USelect> 章
           </div>
         </div>
         <button class="btn pri" :disabled="!entity" @click="run">对比</button>
@@ -95,3 +95,13 @@ const bookName = (id: string) => world.books.find((b) => b.id === id)?.name ?? '
     </template>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+  .cmp-form { flex-direction: column; align-items: stretch !important; gap: 12px !important; }
+  .cmp-form > * { width: 100% !important; }
+  .cmp-form .btn { min-height: 42px; }
+  .cmp-book { flex: 1; width: auto !important; min-width: 0; }
+  .cmp-no { width: 96px !important; flex: none; }
+}
+</style>

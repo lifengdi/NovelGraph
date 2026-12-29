@@ -31,7 +31,7 @@ async function click(n: Notice) {
 
 <template>
   <div ref="root" style="position: relative">
-    <NTooltip placement="bottom">
+    <NTooltip placement="bottom" :disabled="open">
       <template #trigger>
         <button class="ibtn" aria-label="通知" @click="open = !open">
           <UIcon name="bell" :size="18" />
@@ -40,7 +40,7 @@ async function click(n: Notice) {
       </template>
       {{ store.unread ? `${store.unread} 条未读通知` : '通知' }}
     </NTooltip>
-    <div v-if="open" class="card" style="position: absolute; right: 0; top: 42px; width: 340px; box-shadow: 0 10px 30px rgba(15, 23, 42, .16); border-radius: 12px; z-index: 12; padding: 8px; max-height: 60vh; overflow: auto">
+    <div v-if="open" class="card notice-pop" style="position: absolute; right: 0; top: 42px; width: 340px; box-shadow: 0 10px 30px rgba(15, 23, 42, .16); border-radius: 12px; z-index: 12; padding: 8px; max-height: 60vh; overflow: auto">
       <div class="row" style="padding: 4px 6px">
         <b>通知</b>
         <a href="#" class="small" style="margin-left: auto" @click.prevent="store.markRead()">全部已读</a>
@@ -53,3 +53,10 @@ async function click(n: Notice) {
     </div>
   </div>
 </template>
+
+<style>
+@media (max-width: 767px) {
+  /* 手机：通知下拉相对视口铺满全宽，贴在顶栏下方 */
+  .notice-pop { position: fixed !important; left: 8px !important; right: 8px !important; top: 56px !important; width: auto !important; max-height: calc(100dvh - 140px) !important; }
+}
+</style>

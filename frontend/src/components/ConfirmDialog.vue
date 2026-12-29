@@ -12,7 +12,7 @@ const close = () => {
 
 <template>
   <UModal v-model:show="show" :mask-closable="!loading">
-    <div class="card" style="width: 420px" role="alertdialog" :aria-label="title">
+    <div class="card" style="width: min(420px, 100%)" role="alertdialog" :aria-label="title">
       <h3>{{ title }}</h3>
       <p v-if="content" class="muted">{{ content }}</p>
       <slot />

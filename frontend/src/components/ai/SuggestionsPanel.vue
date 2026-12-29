@@ -231,7 +231,7 @@ const canWrite = computed(() => world.canWrite)
         <span class="muted small">置信度低于 {{ Math.round(threshold * 100) }}% 或高风险的默认不勾选</span>
       </div>
       <div v-for="s in shown" :key="s.id" class="sug" :class="{ done: s.status !== 'pending' }" :style="s.high_risk ? 'border-color: var(--err)' : ''">
-        <div class="row" style="align-items: flex-start; flex-wrap: nowrap">
+        <div class="row sug-row" style="align-items: flex-start; flex-wrap: nowrap">
           <input v-if="s.status === 'pending' && canWrite" type="checkbox" :checked="picked.has(s.id)" :aria-label="'选择建议 ' + s.id" @change="toggle(s.id)" />
           <div style="flex: 1; min-width: 0">
             <div class="row" style="gap: 6px">
@@ -254,7 +254,7 @@ const canWrite = computed(() => world.canWrite)
             </div>
             <div v-if="results[s.id]" class="small" style="color: var(--err); margin-top: 4px">{{ results[s.id] }}</div>
           </div>
-          <div v-if="s.status === 'pending' && canWrite" class="row" style="flex-wrap: nowrap">
+          <div v-if="s.status === 'pending' && canWrite" class="row sug-act" style="flex-wrap: nowrap">
             <button class="btn sm pri" :disabled="busy" @click="accept([s.id])">{{ s.kind === 'warning' ? '知道了' : '采纳' }}</button>
             <button class="btn sm" :disabled="busy" @click="reject([s.id])">{{ s.kind === 'warning' ? '忽略' : '拒绝' }}</button>
           </div>
@@ -264,3 +264,11 @@ const canWrite = computed(() => world.canWrite)
     </template>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+  .sug-row { flex-wrap: wrap !important; }
+  .sug-act { width: 100%; }
+  .sug-act .btn { flex: 1; min-height: 40px; }
+}
+</style>

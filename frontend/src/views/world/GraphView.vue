@@ -10,6 +10,7 @@ import { api, ApiError } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import { useCan } from '@/composables/useCan'
 import { useUiStore } from '@/stores/ui'
+import { useViewport } from '@/composables/useViewport'
 import EntityPicker from '@/components/EntityPicker.vue'
 import RelationFormModal from '@/components/entity/RelationFormModal.vue'
 import { loadChapters } from '@/components/entity/chapters'
@@ -30,6 +31,8 @@ const world = useWorldStore()
 const { write: canWrite } = useCan()
 const ui = useUiStore()
 const sch = useSchemaStore()
+const { isPhone } = useViewport()
+const showTools = ref(false) // 手机上筛选条默认收起
 const w = computed(() => route.params.world as string)
 
 const center = ref<string | null>((route.query.center as string) || null)
@@ -47,6 +50,8 @@ const loading = ref(false)
 const err = ref('')
 const sel = ref<Info | null>(null)
 const selId = ref<string | null>(null)
+let sheetAt = 0 // 触屏轻点后紧跟一个 DOM click，会落在刚出现的遮罩上，400ms 内忽略
+const sheetOpen = ref(false) // 手机上节点详情是底部弹层，点节点才出现
 const showRel = ref(false)
 const pathTarget = ref<string | null>(null)
 const pathRes = ref<{ found: boolean; length?: number; nodes: GNode[]; edges: GEdge[] } | null>(null)
@@ -177,7 +182,7 @@ function draw() {
       node: { state: { dim: { fillOpacity: 0.15, strokeOpacity: 0.2, labelFillOpacity: 0.25, labelBackgroundOpacity: 0.1, shadowBlur: 0 }, hit: { lineWidth: 4, stroke: '#f59e0b', halo: true, haloStroke: '#f59e0b', haloLineWidth: 16, haloStrokeOpacity: 0.3 }, inactive: { fillOpacity: 0.25, labelFillOpacity: 0.35 }, active: { lineWidth: 3 } } },
       edge: { state: { dim: { strokeOpacity: 0.06, labelFillOpacity: 0.1 }, inactive: { strokeOpacity: 0.12, labelFillOpacity: 0.2 }, active: { lineWidth: 2.5 } } },
     } as never)
-    graph.on('node:click', (ev: any) => void onNode(ev.target.id, false))
+    graph.on('node:click', (ev: any) => { void onNode(ev.target.id, false); if (isPhone.value) { sheetOpen.value = true; sheetAt = Date.now() } })
     graph.on('node:dblclick', (ev: any) => void onNode(ev.target.id, true))
     void graph.render().then(() => { graph?.fitView({ when: 'overflow' } as never); applyFind() })
   } else {
@@ -285,15 +290,17 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
 
 <template>
   <div class="graph-page">
-    <div class="toolbar">
-      <div class="grp">
+    <div class="toolbar gv-bar">
+      <div class="grp gv-center">
         <span class="lbl">中心</span>
-        <div style="width: 240px" data-testid="center-search"><EntityPicker :model-value="null" :world-id="w" placeholder="搜索人物或设定，设为中心…" @pick="(h) => setCenter(h.id)" @update:model-value="() => {}" /></div>
+        <div class="gv-pick" data-testid="center-search"><EntityPicker :model-value="null" :world-id="w" placeholder="搜索人物或设定，设为中心…" @pick="(h) => setCenter(h.id)" @update:model-value="() => {}" /></div>
         <span v-if="center && centerName" class="tag" style="margin: 0" title="当前中心">{{ centerName }}</span>
+        <button v-if="isPhone" class="btn sm gv-more" :class="{ pri: showTools }" :aria-expanded="showTools" @click="showTools = !showTools">{{ showTools ? '收起' : '筛选' }}</button>
       </div>
+      <template v-if="!isPhone || showTools">
       <div class="grp">
         <span class="lbl">查找</span>
-        <input v-model="findQ" class="input" style="width: 180px" data-testid="graph-find" placeholder="在图中查找节点…（回车定位，Esc 清除）" @keydown.enter.prevent="findFocus" @keydown.esc="findQ = ''" />
+        <input v-model="findQ" class="input gv-find" data-testid="graph-find" placeholder="在图中查找节点…（回车定位，Esc 清除）" @keydown.enter.prevent="findFocus" @keydown.esc="findQ = ''" />
         <span v-if="findQ.trim()" class="small muted">{{ findHits.length }} 个匹配</span>
       </div>
       <div class="grp">
@@ -305,7 +312,7 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
       </div>
       <div class="grp">
         <span class="lbl">关系</span>
-        <USelect v-model="relType" style="width: 130px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></USelect>
+        <USelect v-model="relType" class="gv-rel" style="width: 130px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></USelect>
       </div>
       <div class="grp">
         <span class="lbl">时间</span>
@@ -314,7 +321,7 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
           <button :class="{ on: useSlice }" :disabled="!world.bookId" @click="useSlice = true">按章节</button>
         </div>
       </div>
-      <div class="grp" style="margin-left: auto">
+      <div class="grp gv-new" style="margin-left: auto">
         <button v-if="canWrite" class="btn sm pri" @click="showRel = true">＋ 新建关系</button>
       </div>
       <div v-if="useSlice" class="slice">
@@ -323,6 +330,7 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
         <input v-model.number="ch" type="number" min="1" :max="maxCh" class="input chno" aria-label="章节号" />
         <span class="lbl">章 / 共 {{ maxCh }} 章 · 只显示这一章时仍成立的关系</span>
       </div>
+      </template>
     </div>
 
     <div v-if="truncated" class="banner">图太大，只显示了一部分节点。减少跳数、选一种关系类型，或换一个中心再看。</div>
@@ -330,16 +338,16 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
     <div v-if="err" class="banner err">{{ err }}</div>
 
     <div class="stage card">
-      <div ref="el" class="canvas" />
-      <div class="hud tl">
+      <div ref="el" class="canvas" style="touch-action: none" />
+      <div class="hud tl gv-hud">
         <template v-if="depth !== 99 && center">
           <b>{{ centerName }}</b> 的 {{ depth }} 跳关系 · {{ stats.n - 1 }} 个相关设定（直接相关 {{ stats.ring1 }}）· {{ stats.e }} 条关系
         </template>
         <template v-else-if="depth === 99">全局总览 · {{ stats.n }} 个设定 · {{ stats.e }} 条关系</template>
         <span v-if="loading" class="muted"> · 加载中…</span>
       </div>
-      <div class="hud zoom">
-        <button class="btn sm" title="放大" @click="zoom(1.2)">＋</button>
+      <div class="hud zoom gv-zoom">
+        <button class="btn sm" title="放大" aria-label="放大" @click="zoom(1.2)">＋</button>
         <button class="btn sm" title="缩小" @click="zoom(0.8)">－</button>
         <button class="btn sm" title="适应窗口" @click="fit">⤢</button>
       </div>
@@ -349,7 +357,9 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
       </div>
       <div v-if="!center && !loading && depth !== 99" class="empty-tip">在左上角选一个人物作为中心。</div>
 
-      <aside class="panel card">
+      <div v-if="isPhone && sheetOpen" class="sheet-mask" @click="Date.now() - sheetAt > 400 && (sheetOpen = false)" />
+      <aside class="panel card" :class="{ 'sheet-on': sheetOpen }">
+        <button class="panel-x" type="button" aria-label="关闭" title="关闭" @click="sheetOpen = false">×</button>
         <template v-if="sel">
           <div class="row" style="justify-content: space-between">
             <b style="font-size: 16px">{{ sel.entity.name }}</b>
@@ -381,9 +391,9 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
         <template v-else><b>点一个节点</b><div class="muted small">这里显示它的关系。双击节点设为中心；悬停高亮直接关系。</div></template>
       </aside>
 
-      <div class="legend">
+      <div class="legend gv-legend">
         <span v-for="t in shownTypes" :key="t"><span class="dot" :style="{ background: sch.color(t) }" /> {{ t }}</span>
-        <span class="muted">实线箭头 = 有方向 · 虚线 = 双向</span>
+        <span class="muted gv-lgtip">实线箭头 = 有方向 · 虚线 = 双向</span>
       </div>
     </div>
     <RelationFormModal v-model:show="showRel" :world-id="w" :src="selId && sel ? { id: sel.entity.id, name: sel.entity.name } : center ? { id: center, name: centerName } : null" :chapter="useSlice ? ch : null" @saved="fetchData" />
@@ -396,7 +406,46 @@ function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 30
 .chno { width: 80px; min-height: 30px; padding: 3px 8px; }
 .stage { position: relative; padding: 0; height: calc(100vh - 220px); min-height: 480px; overflow: hidden; background:
   radial-gradient(circle at 40% 50%, color-mix(in srgb, var(--brand) 5%, transparent), transparent 60%), var(--panel); }
-.canvas { width: 100%; height: 100%; }
+.canvas { width: 100%; height: 100%; touch-action: none; }
+.panel-x { display: none; }
+.gv-pick { width: 240px; }
+.gv-find { width: 180px; }
+.sheet-mask { display: none; }
+@media (max-width: 1199px) {
+  .stage { height: calc(100dvh - 240px); }
+  .gv-find { width: 150px; }
+}
+@media (max-width: 767px) {
+  .gv-center { width: 100%; flex-wrap: nowrap; }
+  .gv-pick { flex: 1; min-width: 0; width: auto; }
+  .gv-center .tag { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gv-more { flex: none; min-height: 38px; padding: 0 14px; }
+  .gv-bar .grp { width: 100%; }
+  .gv-bar .grp .lbl { width: 32px; flex: none; }
+  .gv-bar .seg { flex: 1; }
+  .gv-bar .seg button { flex: 1; }
+  .gv-find { flex: 1; width: auto; min-width: 0; }
+  .gv-rel { flex: 1; width: auto !important; min-width: 0; }
+  .gv-new { margin-left: 0 !important; }
+  .gv-new .btn { width: 100%; min-height: 38px; }
+  .toolbar .slice { flex-wrap: wrap; gap: 6px; }
+  .toolbar .slice input[type='range'] { flex: 1 1 100%; max-width: none; order: 3; }
+  .stage { height: calc(100dvh - 190px - env(safe-area-inset-bottom)); min-height: 360px; }
+  .gv-hud { right: 56px; left: 8px !important; top: 8px !important; font-size: 11px; padding: 4px 8px; }
+  .gv-zoom { left: auto !important; right: 8px; top: 8px !important; }
+  .gv-zoom .btn { width: 38px; min-height: 38px; }
+  .gv-legend { left: 8px !important; right: 8px !important; bottom: 8px !important; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .gv-lgtip { display: none; }
+  .empty-tip { max-width: 86%; top: 36%; }
+  /* 节点详情：底部弹层，点节点才出现，可点 × 或遮罩关闭 */
+  .sheet-mask { display: block; position: absolute; inset: 0; z-index: 4; background: rgba(15, 23, 42, .25); }
+  .panel { display: none; z-index: 5; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto !important; max-height: 62%; border-radius: 16px 16px 0 0; padding-top: 18px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .panel.sheet-on { display: block; animation: gv-up .18s ease-out; }
+  .panel-x { display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 6px; right: 8px; width: 36px; height: 36px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; z-index: 2; }
+  .panel > .row:first-of-type { padding-right: 36px; }
+  .rel { padding: 9px 8px; }
+}
+@keyframes gv-up { from { transform: translateY(40px); opacity: 0; } }
 .hud { position: absolute; font-size: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; backdrop-filter: blur(4px); }
 .hud.tl { left: 12px; top: 12px; }
 .hud.zoom { left: 12px; top: 50px; display: flex; flex-direction: column; gap: 4px; padding: 4px; }

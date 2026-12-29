@@ -54,10 +54,10 @@ function restore() {
 
 <template>
   <UModal :show="show" @update:show="emit('update:show', $event)">
-    <div class="card" style="width: min(980px, 94vw)" role="dialog" aria-label="修订历史">
+    <div class="card" style="width: min(980px, 100%)" role="dialog" aria-label="修订历史">
       <h3>修订历史 <span class="muted small">第 {{ ch.no }} 章 · 共 {{ list.length }} 版</span></h3>
-      <div class="split" style="grid-template-columns: 240px 1fr">
-        <div style="max-height: 60vh; overflow: auto">
+      <div class="rv-split">
+        <div class="rv-list">
           <div v-for="r in list" :key="r.version" class="sug" :style="'cursor:pointer;' + (sel === r.version ? 'outline:2px solid var(--brand)' : '')" @click="view(r.version)">
             <b>第 {{ r.version }} 版</b> <span v-if="!r.encrypted" class="pill p-warn">明文</span>
             <div class="small muted">{{ fmt(r.created_at) }}</div>
@@ -66,7 +66,7 @@ function restore() {
         </div>
         <div style="min-width: 0">
           <div v-if="err" class="banner err small">{{ err }}</div>
-          <div v-if="sel == null" class="muted small">选一版查看</div>
+          <div v-if="sel == null" class="muted small">点左边（手机上是上面）的一版来查看</div>
           <template v-else>
             <div class="row" style="margin-bottom: 6px">
               <button class="btn sm" :class="{ pri: mode === 'view' }" @click="mode = 'view'">查看</button>
@@ -74,8 +74,8 @@ function restore() {
               <button v-if="canWrite" class="btn sm" :disabled="!text" style="margin-left: auto" @click="restore">恢复为当前</button>
             </div>
             <div v-if="loading" class="muted small">解密中…</div>
-            <div v-else-if="mode === 'view'" class="editor-view" style="max-height: 54vh; overflow: auto" v-html="renderMd(text)" />
-            <div v-else style="max-height: 54vh; overflow: auto">
+            <div v-else-if="mode === 'view'" class="editor-view rv-view" v-html="renderMd(text)" />
+            <div v-else class="rv-view">
               <div class="small muted">左：第 {{ sel }} 版　右：当前编辑内容</div>
               <div v-for="(r, i) in diffParagraphs(text, current)" :key="i" class="grid g2" style="gap: 6px; margin-bottom: 4px">
                 <div class="small" :style="'padding:4px 6px;white-space:pre-wrap;border:1px solid var(--line);border-radius:6px;' + (r.kind === 'same' ? '' : 'background:var(--errbg)')">{{ r.left ?? '' }}</div>
@@ -89,3 +89,14 @@ function restore() {
     </div>
   </UModal>
 </template>
+
+<style scoped>
+.rv-split { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; }
+.rv-list { max-height: 60vh; overflow: auto; }
+.rv-view { max-height: 54vh; overflow: auto; }
+@media (max-width: 767px) {
+  .rv-split { grid-template-columns: 1fr; gap: 10px; }
+  .rv-list { max-height: 26dvh; }
+  .rv-view { max-height: 40dvh; }
+}
+</style>

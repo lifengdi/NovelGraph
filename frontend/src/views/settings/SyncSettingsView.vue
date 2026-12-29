@@ -82,13 +82,13 @@ async function save() {
           </div>
           <div>自动阈值</div>
           <div class="row">
-            <input v-model.number="pct" type="range" min="0" max="100" step="5" style="width: 220px" :disabled="readonly || form.mode !== 'auto'" aria-label="自动保存的置信度阈值" />
+            <input v-model.number="pct" type="range" min="0" max="100" step="5" style="width: $1; max-width: 100%" :disabled="readonly || form.mode !== 'auto'" aria-label="自动保存的置信度阈值" />
             <b>{{ pct }}%</b>
             <span class="small muted">AI 置信度达到阈值才自动写入{{ form.mode !== 'auto' ? '（仅自动模式生效）' : '' }}</span>
           </div>
           <div>自动范围</div>
           <div>
-            <label v-for="[k, l] in SCOPES" :key="k" style="display: inline-block; width: 120px">
+            <label v-for="[k, l] in SCOPES" :key="k" style="display: inline-block; min-width: 110px">
               <input type="checkbox" :checked="form.scope.includes(k)" :disabled="readonly || form.mode !== 'auto'" @change="toggle(k)" /> {{ l }}
             </label>
             <div class="small muted">没勾选的类别即使置信度够高也进审核清单。</div>

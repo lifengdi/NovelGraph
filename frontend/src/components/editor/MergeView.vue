@@ -22,22 +22,22 @@ const bg = (k: string, side: 'L' | 'R') => (k === 'same' ? '' : k === 'mod' ? 'b
 
 <template>
   <UModal :show="show" :mask-closable="false" @update:show="emit('update:show', $event)">
-    <div class="card" style="width: min(1100px, 94vw)" role="dialog" :aria-label="title">
+    <div class="card" style="width: min(1100px, 100%)" role="dialog" :aria-label="title">
       <h3>{{ title }} <span class="muted small">{{ nDiff }} 处差异</span></h3>
-      <div class="grid g2" style="gap: 8px; margin-bottom: 4px">
+      <div class="grid g2 mv-head" style="gap: 8px; margin-bottom: 4px">
         <b class="small">{{ cloudLabel }}</b><b class="small">{{ mineLabel }}</b>
       </div>
-      <div style="max-height: 56vh; overflow: auto" data-testid="merge-rows">
+      <div class="mv-rows" data-testid="merge-rows">
         <div v-for="(r, i) in rows" :key="i" class="grid g2" style="gap: 8px; margin-bottom: 6px">
           <div class="small" :style="bg(r.kind, 'L') + ';padding:6px 8px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;min-height:30px'">
-            <label v-if="r.kind !== 'same'" style="display: block; font-size: 11px"><input v-model="pick[i]" type="radio" :name="'p' + i" value="L" /> 用这一段</label>{{ r.left ?? '（无）' }}
+            <span class="mv-side">{{ cloudLabel }}</span><label v-if="r.kind !== 'same'" style="display: flex; align-items: center; gap: 4px; font-size: 12px; min-height: 28px"><input v-model="pick[i]" type="radio" :name="'p' + i" value="L" /> 用这一段</label>{{ r.left ?? '（无）' }}
           </div>
           <div class="small" :style="bg(r.kind, 'R') + ';padding:6px 8px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;min-height:30px'">
-            <label v-if="r.kind !== 'same'" style="display: block; font-size: 11px"><input v-model="pick[i]" type="radio" :name="'p' + i" value="R" /> 用这一段</label>{{ r.right ?? '（无）' }}
+            <span class="mv-side">{{ mineLabel }}</span><label v-if="r.kind !== 'same'" style="display: flex; align-items: center; gap: 4px; font-size: 12px; min-height: 28px"><input v-model="pick[i]" type="radio" :name="'p' + i" value="R" /> 用这一段</label>{{ r.right ?? '（无）' }}
           </div>
         </div>
       </div>
-      <div class="row" style="margin-top: 10px; justify-content: flex-end">
+      <div class="row mv-foot" style="margin-top: 10px; justify-content: flex-end">
         <button class="btn" @click="emit('update:show', false)">稍后再说</button>
         <button class="btn" @click="emit('choose', 'cloud', cloud)">全部保留{{ cloudLabel }}</button>
         <button class="btn" @click="emit('choose', 'mine', mine)">全部保留{{ mineLabel }}</button>
@@ -46,3 +46,14 @@ const bg = (k: string, side: 'L' | 'R') => (k === 'same' ? '' : k === 'mod' ? 'b
     </div>
   </UModal>
 </template>
+
+<style scoped>
+.mv-side { display: none; font-size: 11px; color: var(--muted); }
+.mv-rows { max-height: 56vh; overflow: auto; }
+@media (max-width: 767px) {
+  .mv-head { display: none; }
+  .mv-side { display: block; }
+  .mv-rows { max-height: 58dvh; }
+  .mv-foot .btn { flex: 1 1 45%; }
+}
+</style>

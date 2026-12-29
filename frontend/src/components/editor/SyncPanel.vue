@@ -257,11 +257,11 @@ defineExpose({ trigger, loadPending, openReview })
 
   <!-- 审核弹窗 -->
   <UModal v-model:show="showReview">
-    <div class="card" style="width: min(1000px, 94vw)" role="dialog" aria-label="章节同步待审核">
+    <div class="card" style="width: min(1000px, 100%)" role="dialog" aria-label="章节同步待审核">
       <h3>章节同步 · 待审核 <span class="muted small">{{ pending.length }} 条</span></h3>
       <p class="small muted">勾选要写入的变更。高风险（死亡、损毁、跌境、结束或删除关系、合并、改名）默认不勾选，永远需要人工确认。写入后可以整批撤销。</p>
-      <div style="max-height: 52vh; overflow: auto">
-        <table>
+      <div class="sy-scroll">
+        <table class="sy-review">
           <tr><th style="width: 30px"></th><th style="width: 90px">类型</th><th>变更</th><th>依据</th><th style="width: 60px">置信度</th></tr>
           <tr v-for="s in pending" :key="s.id" :data-kind="s.kind" :style="s.high_risk ? 'background:var(--errbg)' : ''">
             <td><input v-model="picked" type="checkbox" :value="s.id" :disabled="!canWrite" /></td>
@@ -294,14 +294,14 @@ defineExpose({ trigger, loadPending, openReview })
 
   <!-- 自动模式结果 -->
   <UModal v-if="auto" v-model:show="showAuto">
-    <div class="card" style="width: min(900px, 94vw)" role="dialog" aria-label="自动同步结果">
+    <div class="card" style="width: min(900px, 100%)" role="dialog" aria-label="自动同步结果">
       <h3>同步完成</h3>
       <p>
         <span class="pill p-ok" data-testid="auto-n">已自动写入 {{ auto.batch.n_changes }} 条</span>
         <span class="pill p-warn" style="margin-left: 6px">待人工审核 {{ pending.length }} 条</span>
         <span class="muted small" style="margin-left: 6px">（置信度不够，或属于高风险）</span>
       </p>
-      <div style="max-height: 44vh; overflow: auto">
+      <div class="sy-scroll">
         <table>
           <tr><th>对象</th><th>操作</th><th>内容</th></tr>
           <tr v-for="c in auto.changes" :key="c.id">
@@ -323,3 +323,21 @@ defineExpose({ trigger, loadPending, openReview })
     </div>
   </UModal>
 </template>
+
+<style scoped>
+.sy-scroll { max-height: 52vh; overflow: auto; }
+@media (max-width: 767px) {
+  .sy-scroll { max-height: 56dvh; }
+  /* 审核表在手机上改成一条一张卡 */
+  .sy-review, .sy-review tbody { display: block; }
+  .sy-review tr:first-child { display: none; }
+  .sy-review tr[data-kind] { display: grid; grid-template-columns: 32px 1fr auto; gap: 4px 8px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .sy-review tr[data-kind] td { display: block; padding: 0; border: 0; }
+  .sy-review tr[data-kind] td:nth-child(1) { grid-row: 1 / span 3; }
+  .sy-review tr[data-kind] td:nth-child(1) input { width: 22px; height: 22px; }
+  .sy-review tr[data-kind] td:nth-child(2) { grid-column: 2; }
+  .sy-review tr[data-kind] td:nth-child(3) { grid-column: 2 / span 2; }
+  .sy-review tr[data-kind] td:nth-child(4) { grid-column: 2 / span 2; }
+  .sy-review tr[data-kind] td:nth-child(5) { grid-column: 3; grid-row: 1; }
+}
+</style>

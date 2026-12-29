@@ -141,9 +141,9 @@ const srcLabel = (s: Source) => (s.kind === 'chapter' ? `第${s.no ?? '?'}章` :
 </script>
 
 <template>
-  <div class="grid" style="grid-template-columns: 1fr 260px; align-items: start">
+  <div class="grid qa-grid">
     <div class="card">
-      <h3>设定问答 <span class="muted small">只在「{{ world.current?.name }}」里检索 · 回答经加密转发</span></h3>
+      <h3 class="qa-title">设定问答 <span class="muted small">只在「{{ world.current?.name }}」里检索 · 回答经加密转发</span></h3>
       <div v-if="unavailable" class="banner">{{ unavailable }}</div>
       <div ref="box" class="chat" aria-live="polite">
         <div v-for="(m, i) in chat" :key="i" class="msg" :class="m.role">
@@ -171,7 +171,7 @@ const srcLabel = (s: Source) => (s.kind === 'chapter' ? `第${s.no ?? '?'}章` :
           <input v-model.number="maxCh" class="btn" type="number" min="0" style="width: 70px" :disabled="!guard" aria-label="最大章节" /> 章及之前的设定</label>
         <label class="small" style="margin-left: auto"><input v-model="save" type="checkbox" /> 保存到问答历史（浏览器加密）</label>
       </div>
-      <div class="row">
+      <div class="row ask-bar">
         <input v-model="q" class="input" style="flex: 1" placeholder="问点什么，例如：沈砚在结丹前用过哪些防御法宝？" aria-label="问题" :disabled="!!unavailable" @keydown.enter="ask" />
         <button class="btn pri" :disabled="busy || !q.trim() || !!unavailable" @click="ask">提问</button>
       </div>
@@ -196,6 +196,20 @@ const srcLabel = (s: Source) => (s.kind === 'chapter' ? `第${s.no ?? '?'}章` :
 .bub { max-width: 86%; padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
 .msg.u .bub { background: var(--brand); color: #fff; border-color: var(--brand); }
 .bub.err { border-color: var(--err); }
+.qa-grid { grid-template-columns: minmax(0, 1fr) 260px; align-items: start; }
+.ask-bar { flex-wrap: nowrap; }
+.ask-bar .input { min-width: 0; }
+@media (max-width: 1199px) { .qa-grid { grid-template-columns: minmax(0, 1fr) 220px; } }
+@media (max-width: 767px) {
+  .qa-grid { grid-template-columns: minmax(0, 1fr); }
+  .qa-title .small { display: block; margin-top: 2px; }
+  .chat { height: auto; min-height: 200px; max-height: calc(100dvh - 400px); }
+  .bub { max-width: 94%; }
+  /* 输入框固定在底部标签栏上方 */
+  .qa-grid > .card:first-child { padding-bottom: 76px; }
+  .ask-bar { position: fixed; z-index: 25; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); margin: 0; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -4px 12px rgba(15, 23, 42, .06); }
+  .ask-bar .input { max-width: none !important; }
+}
 .txt { white-space: pre-wrap; }
 .cite { color: var(--info); margin-right: 4px; text-decoration: none; }
 </style>

@@ -177,7 +177,7 @@ onMounted(async () => {
       <template v-else>
         <div v-if="setup" class="row" style="align-items: flex-start">
           <QrCode :text="setup.uri" :size="168" />
-          <div class="small" style="flex: 1; min-width: 260px">
+          <div class="small" style="flex: 1; min-width: min(260px, 100%)">
             1. 用验证器 App（如 Google Authenticator、Microsoft Authenticator）扫左边的码<br>
             2. 扫不了就手动输入密钥：<code class="mono" data-testid="totp-secret">{{ setup.secret }}</code><br>
             3. 输入 App 显示的 6 位码确认<br><br>

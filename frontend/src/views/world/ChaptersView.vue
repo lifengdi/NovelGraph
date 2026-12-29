@@ -12,6 +12,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ChapterCreateModal from '@/components/fb/ChapterCreateModal.vue'
+import { useViewport } from '@/composables/useViewport'
 import { cn, errText, fmtWords, inRange, rangeText } from '@/components/fb/util'
 
 interface Ch {
@@ -26,6 +27,7 @@ const router = useRouter()
 const world = useWorldStore()
 const { write: canWrite } = useCan()
 const msg = useMessage()
+const { isPhone } = useViewport()
 const w = computed(() => route.params.world as string)
 
 const sel = ref<string>('') // '' = 全部书
@@ -118,7 +120,7 @@ const onCreated = async (id: string) => {
 
 <template>
   <div>
-    <div class="row" style="margin-bottom: 12px">
+    <div class="row ch-head" style="margin-bottom: 12px">
       <h2 style="margin: 0">章节列表</h2>
       <USelect v-model="sel" inline aria-label="选择书">
         <option value="">全部书</option>
@@ -144,7 +146,25 @@ const onCreated = async (id: string) => {
           <div class="row" style="padding: 10px 14px; background: var(--panel2); border-radius: 10px 10px 0 0">
             <b>{{ g.title }}</b><span class="muted small">{{ g.sub }}</span><span class="muted small" style="margin-left: auto">{{ g.rows.length }} 章</span>
           </div>
-          <table>
+          <!-- 手机：卡片列表 -->
+          <div v-if="isPhone" class="ch-cards">
+            <div v-for="c in g.rows" :key="c.id" class="ch-card" @click="open(c)">
+              <div class="ch-card-top">
+                <span class="ch-no">第 {{ c.no }} 章</span>
+                <b class="ch-title">{{ c.title || '（未命名）' }}</b>
+                <span class="pill" :class="c.has_body ? 'p-ok' : 'p-warn'">{{ c.has_body ? '已写' : '未写' }}</span>
+              </div>
+              <div v-if="c.outline" class="small ch-outline">{{ c.outline }}</div>
+              <div v-if="c.hook" class="small muted ch-outline">钩子：{{ c.hook }}</div>
+              <div class="small muted" style="margin-top: 6px">{{ c.word_count ?? 0 }} / {{ c.target_words ?? '—' }} 字</div>
+              <div v-if="c.target_words" class="ch-bar"><div :style="{ width: pct(c) + '%' }" /></div>
+              <div v-if="canWrite" class="ch-ops" @click.stop>
+                <button class="btn sm" @click="open(c)">编辑</button>
+                <button class="btn sm" style="color: var(--err)" @click="askDelete(c)">删除</button>
+              </div>
+            </div>
+          </div>
+          <table v-else>
             <thead>
               <tr><th style="width: 80px">章号</th><th style="width: 180px">标题</th><th style="width: 150px">字数 / 目标</th><th style="width: 80px">状态</th><th>章纲摘要</th><th v-if="canWrite" style="width: 120px" /></tr>
             </thead>
@@ -175,3 +195,20 @@ const onCreated = async (id: string) => {
     <ConfirmDialog v-model:show="showDel" title="删除这一章？" :content="delTarget ? `第 ${delTarget.no} 章「${delTarget.title ?? ''}」${delTarget.has_body ? '已有正文，' : ''}会进入回收站，后面的章节章号自动前移一位。` : ''" ok-text="删除" danger :loading="busy" @ok="doDelete" />
   </div>
 </template>
+
+<style scoped>
+.ch-cards { padding: 8px; display: grid; gap: 8px; }
+.ch-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); cursor: pointer; }
+.ch-card:active { background: var(--panel2); }
+.ch-card-top { display: flex; align-items: center; gap: 8px; }
+.ch-no { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ch-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-outline { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ch-bar { background: var(--line); border-radius: 4px; height: 4px; margin-top: 4px; }
+.ch-bar > div { background: var(--brand); height: 4px; border-radius: 4px; }
+.ch-ops { display: flex; gap: 8px; margin-top: 8px; }
+.ch-ops .btn { flex: 1; }
+@media (max-width: 767px) {
+  .ch-head > .btn { margin-left: 0 !important; flex: 1 1 100%; }
+}
+</style>

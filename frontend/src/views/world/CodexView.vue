@@ -73,13 +73,13 @@ async function exportXlsx() {
 
 <template>
   <div>
-    <div class="row" style="margin-bottom: 12px">
+    <div class="row cx-bar" style="margin-bottom: 12px">
       <h2 style="margin: 0">设定本</h2>
-      <USelect v-model="type" style="width: 160px" aria-label="设定类型">
+      <USelect v-model="type" class="cx-type" style="width: 160px" aria-label="设定类型">
         <optgroup v-for="g in sch.groups" :key="g.name" :label="g.name"><option v-for="t in g.types" :key="t.type_name" :value="t.type_name">{{ t.type_name }}（{{ t.n_entities ?? 0 }}）</option></optgroup>
       </USelect>
-      <span class="muted small">每个类型一张表，字段是列；点一行打开详情。</span>
-      <span class="row" style="margin-left: auto">
+      <span class="muted small cx-tip">每个类型一张表，字段是列；点一行打开详情。</span>
+      <span class="row cx-act" style="margin-left: auto">
         <label v-if="world.bookId" class="small"><input v-model="bookOnly" type="checkbox" /> 只导出本书</label>
         <button v-if="canWrite" class="btn pri" :disabled="exporting" @click="exportXlsx">{{ exporting ? '生成中…' : '⬇ 导出 Excel' }}</button>
       </span>
@@ -104,3 +104,13 @@ async function exportXlsx() {
     <div class="muted small" style="margin-top: 6px">共 {{ rows.length }} 条。</div>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+  .cx-bar h2 { flex: 1 1 100%; }
+  .cx-type { flex: 1 1 140px; width: auto !important; min-width: 0; }
+  .cx-tip { flex: 1 1 100%; order: 5; }
+  .cx-act { margin-left: 0 !important; flex: 1 1 100%; }
+  .cx-act .btn { flex: 1; }
+}
+</style>

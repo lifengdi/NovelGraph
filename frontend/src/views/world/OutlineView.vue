@@ -17,6 +17,7 @@ import ChapterOutlineModal from '@/components/fb/ChapterOutlineModal.vue'
 import TotalOutlineModal, { type BookOutline } from '@/components/fb/TotalOutlineModal.vue'
 import VolumeFormModal, { type VolumeRow } from '@/components/fb/VolumeFormModal.vue'
 import ArcFormModal, { type ArcRow } from '@/components/fb/ArcFormModal.vue'
+import { useViewport } from '@/composables/useViewport'
 import { cn, errText, fmtWords, inRange, rangeText } from '@/components/fb/util'
 
 interface ChNode { id: string; no: number; title: string | null; outline: string | null; hook: string | null; word_count: number | null; target_words: number | null; has_body: boolean }
@@ -31,6 +32,11 @@ const route = useRoute()
 const router = useRouter()
 const world = useWorldStore()
 const msg = useMessage()
+const { isPhone } = useViewport()
+// 手机：卷纲卡片默认只显示标题和进度，点开才看全部细节
+const openVols = ref(new Set<string>())
+const toggleVol = (id: string) => (openVols.value.has(id) ? openVols.value.delete(id) : openVols.value.add(id), (openVols.value = new Set(openVols.value)))
+const volOpen = (id: string) => !isPhone.value || openVols.value.has(id)
 const w = computed(() => route.params.world as string)
 const tabs = ['总纲', '卷纲', '章纲', '结构树'] as const
 const tab = ref<(typeof tabs)[number]>('卷纲')
@@ -160,7 +166,7 @@ const pct = (v: VolNode) => {
 
 <template>
   <div>
-    <div class="row" style="margin-bottom: 12px">
+    <div class="row ol-head" style="margin-bottom: 12px">
       <h2 style="margin: 0">大纲</h2>
       <USelect v-if="world.books.length> 1" inline :value="world.bookId" aria-label="选择书" @change="world.selectBook(($event.target as HTMLSelectElement).value)">
         <option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option>
@@ -195,7 +201,15 @@ const pct = (v: VolNode) => {
         </div>
         <div class="card" style="margin-top: 14px">
           <h3>分卷一览</h3>
-          <table>
+          <div v-if="isPhone" class="ol-list">
+            <div v-for="v in vols" :key="v.id" class="ol-item" @click="seeVolume(v, '卷纲')">
+              <div><b>第{{ cn(volIdx(v)) }}卷 · {{ v.name }}</b> <span class="muted small">{{ rangeText(v.range) }}</span></div>
+              <div v-if="v.goal" class="small" style="margin-top: 4px">目标：{{ v.goal }}</div>
+              <div v-if="v.enemy_note" class="small muted">大敌：{{ v.enemy_note }}</div>
+            </div>
+            <div v-if="!vols.length" class="muted small">还没有卷纲</div>
+          </div>
+          <table v-else>
             <thead><tr><th>卷</th><th>卷名</th><th>章节</th><th>地图</th><th>境界</th><th>大敌</th><th>目标</th></tr></thead>
             <tbody>
               <tr v-for="v in vols" :key="v.id" class="click" @click="seeVolume(v, '卷纲')">
@@ -218,17 +232,18 @@ const pct = (v: VolNode) => {
         </div>
         <EmptyState v-if="!shownVols.length" title="还没有卷纲" hint="新建一卷，指定它覆盖的章节范围" />
         <div v-for="v in shownVols" :key="v.id" class="card" style="margin-bottom: 12px">
-          <div class="row">
+          <div class="row ol-vol-head" :class="{ tap: isPhone }" @click="isPhone && toggleVol(v.id)">
             <h3 style="margin: 0">第{{ cn(volIdx(v)) }}卷 · {{ v.name }}</h3>
+            <span v-if="isPhone" class="ol-caret" :class="{ on: volOpen(v.id) }">▾</span>
             <span class="muted small">{{ rangeText(v.range) }} · {{ chaptersOfVol(v) }} 章 · 约 {{ fmtWords(Math.round(chaptersOfVol(v) * avgTarget)) }} 字</span>
-            <span style="margin-left: auto" class="row">
+            <span v-show="volOpen(v.id)" class="row ol-vol-ops" style="margin-left: auto" @click.stop>
               <button v-if="canWrite" class="btn sm" @click="openVol(v)">编辑卷纲</button>
               <button v-if="canWrite" class="btn sm" @click="openArc(v, null)">＋ 分段</button>
               <button class="btn sm" @click="seeVolume(v, '章纲')">看章纲</button>
               <button v-if="canWrite" class="btn sm" style="color: var(--err)" @click="delVol = v; showDelVol = true">删除</button>
             </span>
           </div>
-          <div class="grid g2" style="margin-top: 10px">
+          <div v-show="volOpen(v.id)" class="grid g2" style="margin-top: 10px">
             <div class="kv small">
               <div>地图</div><div>{{ v.map_note || '—' }}</div>
               <div>境界</div><div>{{ v.realm_note || '—' }}</div>
@@ -274,7 +289,16 @@ const pct = (v: VolNode) => {
           <button v-if="canWrite" class="btn sm pri" @click="showNewCh = true">＋ 新建章纲</button>
           <span class="muted small">共 {{ chChapters.length }} 章有章纲或正文</span>
         </div>
-        <div class="card" style="padding: 0">
+        <div v-if="isPhone" class="ol-list">
+          <div v-for="c in chChapters" :key="c.id" class="ol-item">
+            <div class="ol-top"><span class="muted small">第 {{ c.no }} 章</span><b style="flex: 1; min-width: 0">{{ c.title || '—' }}</b><span class="pill" :class="c.has_body ? 'p-ok' : 'p-warn'">{{ c.has_body ? '已写' : '只有章纲' }}</span></div>
+            <div v-if="c.outline" class="small" style="margin-top: 6px">{{ c.outline }}</div>
+            <div v-if="c.hook" class="small muted" style="margin-top: 4px">钩子：{{ c.hook }}</div>
+            <div class="ol-ops"><button v-if="canWrite" class="btn sm" @click="openCh(c.id)">编辑章纲</button><button class="btn sm pri" @click="goWrite(c.id)">去写这一章</button></div>
+          </div>
+          <div v-if="!chChapters.length" class="muted small">还没有章纲</div>
+        </div>
+        <div v-else class="card" style="padding: 0">
           <table>
             <thead><tr><th>章</th><th>章名</th><th>所属</th><th>本章事件</th><th>章末钩子</th><th>状态</th><th /></tr></thead>
             <tbody>
@@ -297,9 +321,9 @@ const pct = (v: VolNode) => {
       <div v-else class="card">
         <div class="small" style="line-height: 2">
           <b>📕 {{ bk.name }}</b> <span class="muted">{{ (bk.core ?? '').slice(0, 60) }}{{ (bk.core ?? '').length > 60 ? '…' : '' }}</span>
-          <details v-for="v in vols" :key="v.id" open style="margin-left: 16px">
+          <details v-for="v in vols" :key="v.id" open class="ol-det" style="margin-left: 16px">
             <summary><b>第{{ cn(volIdx(v)) }}卷 {{ v.name }}</b> <span class="muted">{{ rangeText(v.range) }}{{ v.goal ? ' · ' + v.goal : '' }}</span></summary>
-            <details v-for="a in v.arcs" :key="a.id" open style="margin-left: 18px">
+            <details v-for="a in v.arcs" :key="a.id" :open="!isPhone" style="margin-left: 18px">
               <summary>{{ a.name }} <span class="muted">{{ rangeText(a.chapters) }}</span></summary>
               <div v-for="c in v.chapters.filter((x) => a.chapter_ids.includes(x.id))" :key="c.id" style="margin-left: 22px; cursor: pointer" @click="goWrite(c.id)">
                 · 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ (c.outline ?? '').slice(0, 40) }}{{ (c.outline ?? '').length > 40 ? '…' : '' }}</span>
@@ -336,4 +360,21 @@ const pct = (v: VolNode) => {
 .steps > div { position: relative; margin-bottom: 8px; }
 .steps > div::before { content: ''; position: absolute; left: -20px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
 details > summary { cursor: pointer; }
+.ol-list { display: grid; gap: 8px; }
+.ol-item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ol-top { display: flex; align-items: center; gap: 8px; }
+.ol-ops { display: flex; gap: 8px; margin-top: 8px; }
+.ol-ops .btn { flex: 1; }
+.ol-caret { margin-left: auto; color: var(--muted); transition: transform .15s; transform: rotate(-90deg); }
+.ol-caret.on { transform: none; }
+.ol-vol-head.tap { cursor: pointer; }
+@media (max-width: 767px) {
+  .ol-head .muted.small { flex: 1 1 100%; }
+  .ol-vol-ops { width: 100%; margin-left: 0 !important; }
+  .ol-vol-ops .btn { flex: 1; }
+  details > summary { padding: 4px 0; line-height: 1.6; }
+  .ol-det { margin-left: 4px !important; }
+  .ol-det details { margin-left: 8px !important; }
+  .ol-det details > div { margin-left: 10px !important; padding: 4px 0; }
+}
 </style>
