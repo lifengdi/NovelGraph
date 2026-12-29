@@ -148,12 +148,22 @@ function setBase() {
   if (!map || !layer.value) return
   img?.remove()
   const b: L.LatLngBoundsExpression = [[0, 0], [layer.value.height, layer.value.width]]
-  img = L.imageOverlay(`${layer.value.image_url}?v=${layer.value.version}`, b).addTo(map)
+  if (layer.value.image_url) img = L.imageOverlay(`${layer.value.image_url}?v=${layer.value.version}`, b).addTo(map)
+  else img = blankCanvas(layer.value.width, layer.value.height).addTo(map)
   map.setMaxBounds(L.latLngBounds(b).pad(0.5))
   resetView()
   fitZoom = map.getZoom()
   zoomPct.value = 100
   draw()
+}
+// 没有底图：画一张浅色画布 + 网格（每 100 像素一条细线，每 500 一条粗线），方便对位
+function blankCanvas(wd: number, ht: number): L.Layer {
+  const g = L.layerGroup()
+  const dark = document.documentElement.classList.contains('dark')
+  L.rectangle([[0, 0], [ht, wd]], { stroke: true, color: dark ? '#3b4a5a' : '#d6d0bf', weight: 1, fillColor: dark ? '#1a2430' : '#f7f3e8', fillOpacity: 1, interactive: false }).addTo(g)
+  for (let x = 100; x < wd; x += 100) L.polyline([[0, x], [ht, x]], { color: dark ? '#2b3a4a' : '#e6dfcc', weight: x % 500 ? 0.6 : 1.2, interactive: false }).addTo(g)
+  for (let y = 100; y < ht; y += 100) L.polyline([[y, 0], [y, wd]], { color: dark ? '#2b3a4a' : '#e6dfcc', weight: y % 500 ? 0.6 : 1.2, interactive: false }).addTo(g)
+  return g
 }
 function resetView() {
   if (!map || !layer.value) return
@@ -409,22 +419,26 @@ const arrivals = computed(() => {
 const openEntity = (id: string) => router.push({ name: 'entity-detail', params: { world: wid.value, id } })
 
 // ---------- 图层管理 ----------
-const upDlg = reactive({ open: false, name: '', parent: '', file: null as File | null, busy: false, replace: false })
+const upDlg = reactive({ open: false, name: '', parent: '', file: null as File | null, busy: false, replace: false, blank: false, w: 2000, h: 1400 })
 function openUpload(replace = false) {
-  Object.assign(upDlg, { open: true, name: replace ? (layer.value?.name ?? '') : '', parent: '', file: null, replace })
+  Object.assign(upDlg, { open: true, name: replace ? (layer.value?.name ?? '') : '', parent: '', file: null, replace, blank: false, w: 2000, h: 1400 })
 }
 async function submitUpload() {
-  if (!upDlg.file) return void msg.warning('请选择底图文件（PNG、JPEG、WebP，≤ 20 MB）')
+  const blank = !upDlg.replace && upDlg.blank
+  if (!blank && !upDlg.file) return void msg.warning('请选择底图文件（PNG、JPEG、WebP，≤ 20 MB），或选"先不上传底图"')
   if (!upDlg.replace && !upDlg.name.trim()) return void msg.warning('请填地图名称')
   upDlg.busy = true
   const fd = new FormData()
-  fd.append('file', upDlg.file)
+  if (blank) {
+    fd.append('width', String(upDlg.w))
+    fd.append('height', String(upDlg.h))
+  } else fd.append('file', upDlg.file!)
   const r = await guard(async () => {
     if (upDlg.replace) return api.put<Layer>(`/worlds/${wid.value}/maps/${layerId.value}/image`, fd, { version: layer.value!.version })
     fd.append('name', upDlg.name.trim())
     if (upDlg.parent) fd.append('parent_id', upDlg.parent)
     return api.post<Layer>(`/worlds/${wid.value}/maps`, fd)
-  }, upDlg.replace ? '底图已更换，请检查要素位置' : '已上传')
+  }, upDlg.replace ? (layer.value?.has_image === false ? '已上传底图，请检查要素位置' : '底图已更换，请检查要素位置') : blank ? '已新建空白地图' : '已上传')
   upDlg.busy = false
   if (r) {
     upDlg.open = false
@@ -502,8 +516,8 @@ onBeforeUnmount(() => {
       </template>
       <span style="margin-left: auto" class="row">
         <template v-if="canWrite">
-          <button class="btn sm" @click="openUpload(false)">＋ 上传底图 / 子图</button>
-          <button v-if="layer" class="btn sm" @click="openUpload(true)">换底图</button>
+          <button class="btn sm" @click="openUpload(false)">＋ 新建地图 / 子图</button>
+          <button v-if="layer" class="btn sm" @click="openUpload(true)">{{ layer.has_image === false ? "上传底图" : "换底图" }}</button>
           <button v-if="layer" class="btn sm" @click="renameLayer">重命名</button>
           <button v-if="layer" class="btn sm" style="color: var(--err)" @click="deleteLayer">删除地图</button>
         </template>
@@ -513,8 +527,8 @@ onBeforeUnmount(() => {
     <LoadingSkeleton v-if="loading" />
     <div v-else-if="err" class="banner err">加载失败：{{ err }} <button class="btn sm" @click="init">重试</button></div>
     <div v-else-if="!layers.length" class="card">
-      <EmptyState title="这个世界还没有地图" hint="上传一张自己画的底图（PNG、JPEG、WebP，≤ 20 MB），再在上面标注地点、区域和人物路线。" icon="🗺">
-        <button v-if="canWrite" class="btn pri" @click="openUpload(false)">上传底图</button>
+      <EmptyState title="这个世界还没有地图" hint="可以上传一张自己画的底图（PNG、JPEG、WebP，≤ 20 MB），也可以先用空白画布标注地点、区域和人物路线，以后再补底图。" icon="🗺">
+        <button v-if="canWrite" class="btn pri" @click="openUpload(false)">新建地图</button>
         <span v-else class="muted small">只有编辑者和所有者能上传。</span>
       </EmptyState>
     </div>
@@ -632,15 +646,24 @@ onBeforeUnmount(() => {
     </div></UModal>
 
     <UModal v-model:show="upDlg.open"><div class="card" style="width: 440px" role="dialog" aria-label="上传底图">
-      <h3>{{ upDlg.replace ? '更换底图' : '上传底图 / 子图' }}</h3>
+      <h3>{{ upDlg.replace ? (layer?.has_image === false ? '上传底图' : '更换底图') : '新建地图 / 子图' }}</h3>
       <template v-if="!upDlg.replace">
         <label class="field"><span>地图名称 *</span><input v-model="upDlg.name" class="input" maxlength="100" /></label>
         <label class="field"><span>上级地图（作为子图时选择）</span>
           <USelect v-model="upDlg.parent"><option value="">（无，作为顶层地图）</option><option v-for="l in layers" :key="l.id" :value="l.id">{{ l.name }}</option></USelect></label>
       </template>
       <p v-else class="small muted">换底图后图片尺寸可能变化，已有要素的像素坐标不会自动调整，请检查位置。</p>
-      <label class="field"><span>图片文件（PNG、JPEG、WebP，≤ 20 MB）</span><input type="file" accept="image/png,image/jpeg,image/webp" @change="upDlg.file = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
-      <div class="row" style="justify-content: flex-end"><button class="btn" @click="upDlg.open = false">取消</button><button class="btn pri" :disabled="upDlg.busy" @click="submitUpload">{{ upDlg.busy ? '上传中…' : '上传' }}</button></div>
+      <div v-if="!upDlg.replace" class="seg" style="margin-bottom: 10px">
+        <button type="button" :class="{ on: !upDlg.blank }" @click="upDlg.blank = false">上传底图</button>
+        <button type="button" :class="{ on: upDlg.blank }" @click="upDlg.blank = true">先不上传（空白画布）</button>
+      </div>
+      <div v-if="upDlg.blank && !upDlg.replace" class="grid g2" style="gap: 0 10px">
+        <label class="field"><span>画布宽（像素坐标）</span><input v-model.number="upDlg.w" class="input" type="number" min="200" max="20000" step="100" /></label>
+        <label class="field"><span>画布高</span><input v-model.number="upDlg.h" class="input" type="number" min="200" max="20000" step="100" /></label>
+        <p class="small muted" style="grid-column: 1 / -1; margin-top: -4px">先在网格上标地点、画区域和路线；以后可以随时上传底图（坐标保持不变，请让底图与画布尺寸一致）。</p>
+      </div>
+      <label v-else class="field"><span>图片文件（PNG、JPEG、WebP，≤ 20 MB）</span><input type="file" accept="image/png,image/jpeg,image/webp" @change="upDlg.file = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
+      <div class="row" style="justify-content: flex-end"><button class="btn" @click="upDlg.open = false">取消</button><button class="btn pri" :disabled="upDlg.busy" @click="submitUpload">{{ upDlg.busy ? '处理中…' : upDlg.blank && !upDlg.replace ? '新建' : '上传' }}</button></div>
     </div></UModal>
   </div>
 </template>

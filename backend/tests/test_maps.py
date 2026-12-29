@@ -91,3 +91,17 @@ async def test_features(admin):
     assert len((await vw.get(base)).json()) == 2
     assert (await ed.post(f"{p}/map-features/{pt['id']}/restore")).status_code == 200
     assert len((await vw.get(base)).json()) == 3
+
+
+async def test_blank_canvas_map(admin):
+    import uuid as _u
+    from conftest import make_user
+    u = await make_user(admin, f"bm{_u.uuid4().hex[:6]}")
+    w = (await u.post("/worlds", json={"name": "空白地图", "encrypt_body": False})).json()["id"]
+    r = await u.post(f"/worlds/{w}/maps", data={"name": "草图", "width": "3000", "height": "2000"})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["has_image"] is False and m["image_url"] is None and (m["width"], m["height"]) == (3000, 2000)
+    assert (await u.get(f"/worlds/{w}/maps/{m['id']}/image")).status_code == 404
+    r = await u.post(f"/worlds/{w}/maps/{m['id']}/features", json={"kind": "point", "coords": [100, 200], "name": "青石镇"})
+    assert r.status_code == 200, r.text

@@ -30,8 +30,9 @@ FEATURE = crud.Resource("map_feature", ["layer_id", "entity_id", "kind", "coords
 
 def _layer_out(r: dict) -> dict:
     r = dict(r)
-    r.pop("image_key", None)
-    r["image_url"] = f"/api/v1/worlds/{r['world_id']}/maps/{r['id']}/image"
+    has = bool(r.pop("image_key", None))
+    r["has_image"] = has       # 没有底图 = 空白画布（以后可以再上传）
+    r["image_url"] = f"/api/v1/worlds/{r['world_id']}/maps/{r['id']}/image" if has else None
     return r
 
 
@@ -88,21 +89,27 @@ async def list_maps(w: uuid.UUID, c: AsyncConnection = Depends(conn)):
 
 @router.post("/worlds/{w}/maps")
 async def create_map(w: uuid.UUID, name: str = Form(..., min_length=1, max_length=100), parent_id: uuid.UUID | None = Form(None),
-                     file: UploadFile = File(...), c: AsyncConnection = Depends(conn)):
+                     file: UploadFile | None = File(None), width: int = Form(2000, ge=200, le=20000),
+                     height: int = Form(1400, ge=200, le=20000), c: AsyncConnection = Depends(conn)):
+    """上传底图，或不传文件建一张空白画布（宽高按 width/height，默认 2000×1400 像素坐标）。"""
     await require_role(c, w, "editor")
     await _parent_ok(c, w, parent_id)
-    wd, ht, ext, _ = inspect_image(await _read_upload(file))
-    await file.seek(0)
-    data = await file.read()
     lid = uuid.uuid4()
-    key = f"worlds/{w}/maps/{lid}.{ext}"
-    storage.put(key, data)
+    if file is not None and file.filename:
+        wd, ht, ext, _ = inspect_image(await _read_upload(file))
+        await file.seek(0)
+        data = await file.read()
+        key = f"worlds/{w}/maps/{lid}.{ext}"
+        storage.put(key, data)
+    else:
+        wd, ht, key = width, height, ""
     try:
         row = await db.one(c, f"""INSERT INTO map_layer (id, world_id, name, image_key, width, height, parent_id)
                                   VALUES (:id, :w, :n, :k, :wd, :ht, :p) RETURNING {', '.join(LAYER_COLS)}""",
                            id=lid, w=w, n=name, k=key, wd=wd, ht=ht, p=parent_id)
     except Exception:
-        storage.delete(key)
+        if key:
+            storage.delete(key)
         raise
     return _layer_out(crud.norm(row))
 
@@ -160,7 +167,7 @@ async def download_image(w: uuid.UUID, lid: uuid.UUID, c: AsyncConnection = Depe
     await world_role(c, w)
     row = await crud.get(c, LAYER, w, lid)
     key = row["image_key"]
-    if not storage.exists(key):
+    if not key or not storage.exists(key):
         raise not_found("底图文件")
     mime = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}.get(key.rsplit(".", 1)[-1], "application/octet-stream")
     return StreamingResponse(storage.stream(key), media_type=mime,

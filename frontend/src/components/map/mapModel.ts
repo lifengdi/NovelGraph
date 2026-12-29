@@ -1,6 +1,6 @@
 // 地图要素的数据约定与纯函数（可单测）。坐标一律是底图像素 [x, y]，原点在左上角，y 向下。
 export interface Layer {
-  id: string; world_id: string; name: string; width: number; height: number; parent_id: string | null; version: number; image_url: string; n_features?: number
+  id: string; world_id: string; name: string; width: number; height: number; parent_id: string | null; version: number; image_url: string | null; has_image?: boolean; n_features?: number
 }
 export type Pt = [number, number]
 export interface Feature {
