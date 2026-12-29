@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, ref, watch } from 'vue'
+import { useViewport } from '@/composables/useViewport'
 import { NDropdown, NTooltip } from 'naive-ui'
 import USelect from './ui/USelect.vue'
 import UIcon from './ui/UIcon.vue'
@@ -58,6 +59,35 @@ const NAV: { name: string; icon: string; label: string }[] = [
   { name: 'settings-basic', icon: 'world', label: '世界设置' },
 ]
 const ADMIN_NAV = [{ name: 'admin-settings', icon: 'shield', label: '系统管理' }]
+
+// ---- 移动端：侧栏抽屉、底部标签栏、搜索行 ----
+const vp = useViewport()
+const navOpen = ref(false)
+const searchOpen = ref(false)
+watch(() => route.fullPath, () => { navOpen.value = false; searchOpen.value = false })
+watch(vp.isPc, (pc) => pc && (navOpen.value = false))
+watch(navOpen, (o) => document.documentElement.classList.toggle('nav-open', o))
+const TABS = [
+  { name: 'world-home', icon: 'home', label: '首页' },
+  { name: 'entities', icon: 'cards', label: '设定' },
+  { name: 'graph', icon: 'graph', label: '关系图' },
+  { name: 'chapters', icon: 'chapters', label: '章节' },
+]
+const pageTitle = computed(() => {
+  const n = String(route.name ?? '')
+  const hit = NAV.find((x) => x.name === n) ?? (n.startsWith('settings-') ? NAV.find((x) => x.name === 'settings-basic') : undefined)
+  if (hit) return hit.label
+  if (n === 'entity-detail') return '设定详情'
+  if (n === 'chapter-editor') return '写作'
+  if (route.path.startsWith('/me')) return '个人设置'
+  if (route.path.startsWith('/admin')) return '系统管理'
+  return world.current?.name ?? 'NovelGraph'
+})
+const tabOn = (name: string) => route.name === name || (name === 'entities' && route.name === 'entity-detail') || (name === 'chapters' && String(route.name).startsWith('chapter'))
+async function openSearch() {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) { await nextTick(); searchEl.value?.focus() }
+}
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
 const inWorld = computed(() => !!worldId.value)
 
@@ -142,6 +172,7 @@ function onNew(k: string) {
   else void router.push({ name: 'entities', params: { world: worldId.value }, query: { new: String(Date.now()) } })
 }
 const userOptions = computed(() => [
+  ...(vp.isPhone.value ? [{ key: 'uname', label: session.user?.username ?? '', disabled: true, icon: ico('user') }, { type: 'divider', key: 'd0' }] : []),
   { key: 'me', label: '个人设置', icon: ico('user') },
   ...(inWorld.value ? [{ key: 'ws', label: '世界设置', icon: ico('settings') }] : []),
   ...(session.user?.is_admin ? [{ key: 'admin', label: '系统管理', icon: ico('shield') }] : []),
@@ -149,6 +180,7 @@ const userOptions = computed(() => [
   { type: 'divider', key: 'd1' },
   { key: 'lock', label: ring.unlocked ? '锁定正文' : '解锁正文', icon: ico(ring.unlocked ? 'lock' : 'unlock') },
   { key: 'theme', label: ui.dark ? '浅色主题' : '深色主题', icon: ico(ui.dark ? 'sun' : 'moon') },
+  ...(vp.isPhone.value ? [{ key: 'help', label: '帮助', icon: ico('help') }] : []),
   { type: 'divider', key: 'd2' },
   { key: 'logout', label: '退出登录', icon: ico('logout') },
 ])
@@ -159,6 +191,7 @@ function onUser(k: string) {
   else if (k === 'trash') go('trash')
   else if (k === 'lock') void toggleLock()
   else if (k === 'theme') ui.theme = ui.dark ? 'light' : 'dark'
+  else if (k === 'help') ui.helpOpen = true
   else if (k === 'logout') void logout()
 }
 const initial = computed(() => (session.user?.username ?? '?').slice(0, 1).toUpperCase())
@@ -182,18 +215,27 @@ const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未�
 </script>
 
 <template>
-  <div class="app">
-    <aside class="side">
-      <div class="logo">NovelGraph<small>小说设定图谱</small></div>
+  <div class="app" :class="{ 'has-tabs': inWorld && vp.isPhone.value }">
+    <div v-if="navOpen" class="side-mask" @click="navOpen = false" />
+    <aside class="side" :class="{ open: navOpen }" :aria-hidden="vp.isPhone.value && !navOpen ? 'true' : undefined">
+      <div class="logo">
+        <span class="logo-t">NovelGraph<small>小说设定图谱</small></span>
+        <button v-if="!vp.isPc.value" class="ibtn side-x" aria-label="关闭导航" @click="navOpen = false"><UIcon name="close" :size="18" /></button>
+      </div>
+      <div v-if="vp.isPhone.value" class="side-pick">
+        <USelect aria-label="切换世界" :options="worldOptions" :model-value="worldId ?? null" placeholder="选择世界…" @update:model-value="onWorldChange" @action="showNewWorld = true" />
+        <USelect v-if="inWorld" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
+        <span class="lock" :class="{ off: !ring.unlocked }" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" />{{ lockText }}</span>
+      </div>
       <nav class="nav" aria-label="主导航">
         <template v-if="inWorld">
           <RouterLink v-for="n in NAV" :key="n.name" :to="{ name: n.name, params: { world: worldId } }" :class="{ on: route.name === n.name || (n.name === 'settings-basic' && String(route.name).startsWith('settings-')) }">
-            <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span>
+            <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span><span class="tip">{{ n.label }}</span>
           </RouterLink>
         </template>
         <template v-if="session.user?.is_admin">
           <div class="sep">管理</div>
-          <RouterLink v-for="n in ADMIN_NAV" :key="n.name" :to="{ name: n.name }"><UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span></RouterLink>
+          <RouterLink v-for="n in ADMIN_NAV" :key="n.name" :to="{ name: n.name }"><UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span><span class="tip">{{ n.label }}</span></RouterLink>
         </template>
       </nav>
       <div class="foot">{{ session.user?.username }}<br />{{ world.current ? (world.role === 'owner' ? '所有者' : world.role === 'editor' ? '编辑' : '只读') : '' }}</div>
@@ -201,26 +243,36 @@ const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未�
 
     <section class="main">
       <header class="top">
-        <USelect width="168" aria-label="切换世界" :options="worldOptions" :model-value="worldId ?? null" placeholder="选择世界…" @update:model-value="onWorldChange" @action="showNewWorld = true" />
-        <USelect v-if="inWorld" width="156" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
-        <input ref="searchEl" v-model="search" class="input search" placeholder="搜索设定、章节、意思相近的内容……（⌘K，回车）" @keydown.enter="doSearch" />
+        <button v-if="!vp.isPc.value" class="ibtn menu-btn" aria-label="打开导航" @click="navOpen = true"><UIcon name="menu" :size="20" /></button>
+        <template v-if="!vp.isPhone.value">
+          <USelect :width="vp.isTablet.value ? 140 : 168" aria-label="切换世界" :options="worldOptions" :model-value="worldId ?? null" placeholder="选择世界…" @update:model-value="onWorldChange" @action="showNewWorld = true" />
+          <USelect v-if="inWorld" :width="vp.isTablet.value ? 130 : 156" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
+        </template>
+        <div v-else class="page-title">{{ pageTitle }}</div>
+        <input v-if="!vp.isPhone.value" ref="searchEl" v-model="search" class="input search" :placeholder="vp.isTablet.value ? '搜索……（回车）' : '搜索设定、章节、意思相近的内容……（⌘K，回车）'" @keydown.enter="doSearch" />
         <div class="right">
+          <button v-if="vp.isPhone.value && inWorld" class="ibtn" aria-label="搜索" @click="openSearch"><UIcon name="search" :size="19" /></button>
           <NDropdown v-if="inWorld" trigger="click" :options="newOptions" placement="bottom-end" @select="onNew">
-            <button class="btn pri new-btn"><UIcon name="plus" :size="16" /> 新建</button>
+            <button v-if="vp.isPhone.value" class="ibtn new-ibtn" aria-label="新建"><UIcon name="plus" :size="20" /></button>
+            <button v-else class="btn pri new-btn"><UIcon name="plus" :size="16" /> 新建</button>
           </NDropdown>
-          <span class="lock" :class="{ off: !ring.unlocked }" title="点击锁定或解锁正文" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" />{{ lockText }}</span>
+          <span v-if="!vp.isPhone.value" class="lock" :class="{ off: !ring.unlocked, ico: vp.isTablet.value }" :title="lockText + '（点击锁定或解锁正文）'" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" /><span v-if="!vp.isTablet.value">{{ lockText }}</span></span>
           <NotificationBell />
-          <NTooltip placement="bottom">
+          <NTooltip v-if="!vp.isPhone.value" placement="bottom">
             <template #trigger>
               <button class="ibtn" aria-label="帮助" @click="ui.helpOpen = true"><UIcon name="help" :size="18" /></button>
             </template>
             帮助与快捷键（?）
           </NTooltip>
           <NDropdown trigger="click" :options="userOptions" placement="bottom-end" @select="onUser">
-            <button class="userbtn" aria-label="用户菜单"><span class="avatar">{{ initial }}</span><span class="uname">{{ session.user?.username }}</span><UIcon name="chevron" :size="14" /></button>
+            <button class="userbtn" aria-label="用户菜单"><span class="avatar">{{ initial }}</span><template v-if="vp.isPc.value"><span class="uname">{{ session.user?.username }}</span><UIcon name="chevron" :size="14" /></template></button>
           </NDropdown>
         </div>
       </header>
+      <div v-if="vp.isPhone.value && searchOpen" class="msearch">
+        <input ref="searchEl" v-model="search" class="input" type="search" enterkeyhint="search" placeholder="搜索设定、章节……" @keydown.enter="doSearch" @keydown.esc="searchOpen = false" />
+        <button class="btn" @click="searchOpen = false">取消</button>
+      </div>
 
       <div class="content">
         <div v-if="keyBanner && inWorld" class="banner" :class="keyBanner.cls">
@@ -232,6 +284,10 @@ const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未�
         <div v-else-if="loadError" class="banner err">{{ loadError }}</div>
         <RouterView v-else />
       </div>
+      <nav v-if="inWorld && vp.isPhone.value" class="tabbar" aria-label="常用页面">
+        <RouterLink v-for="t in TABS" :key="t.name" :to="{ name: t.name, params: { world: worldId } }" :class="{ on: tabOn(t.name) }"><UIcon :name="t.icon" :size="21" /><span>{{ t.label }}</span></RouterLink>
+        <button :class="{ on: navOpen }" @click="navOpen = true"><UIcon name="menu" :size="21" /><span>更多</span></button>
+      </nav>
     </section>
 
     <HelpDrawer />

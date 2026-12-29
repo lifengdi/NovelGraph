@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { NDrawer } from 'naive-ui'
 import UIcon from './UIcon.vue'
 import { useCloseGuard } from './closeGuard'
+import { useViewport } from '@/composables/useViewport'
 
 const props = withDefaults(
   defineProps<{ show?: boolean; title?: string; width?: number | string; closable?: boolean; dirty?: boolean; dirtyText?: string }>(),
@@ -24,6 +25,9 @@ function onWidth(v: number) {
   localStorage.setItem(KEY, String(Math.round(v)))
 }
 const maxW = computed(() => window.innerWidth - 80)
+// 手机：抽屉占满屏幕、不能拖宽；平板：至少占 70%
+const vp = useViewport()
+const drawerW = computed(() => (vp.isPhone.value ? vp.width.value : vp.isTablet.value ? Math.max(w.value, Math.round(vp.width.value * 0.7)) : w.value))
 const { requestClose } = useCloseGuard(shell, {
   show: () => props.show,
   closable: () => props.closable,
@@ -34,7 +38,7 @@ const { requestClose } = useCloseGuard(shell, {
 </script>
 
 <template>
-  <NDrawer :show="show" :default-width="w" resizable :min-width="420" :max-width="maxW" placement="right" @update:width="onWidth" :mask-closable="false" :close-on-esc="false" :trap-focus="false" @update:show="(v: boolean) => !v && requestClose()">
+  <NDrawer :show="show" :width="vp.isPc.value ? undefined : drawerW" :default-width="w" :resizable="vp.isPc.value" :min-width="vp.isPhone.value ? 0 : 420" :max-width="maxW" placement="right" @update:width="onWidth" :mask-closable="false" :close-on-esc="false" :trap-focus="false" @update:show="(v: boolean) => !v && requestClose()">
     <div ref="shell" class="u-drawer" role="dialog" aria-modal="true" :aria-label="title">
       <div class="u-drawer-head">
         <h2><slot name="title">{{ title }}</slot></h2>
@@ -55,5 +59,11 @@ const { requestClose } = useCloseGuard(shell, {
 .u-drawer-head h2 { margin: 0; font-size: 17px; }
 .u-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; }
 .u-drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--panel2); }
+@media (max-width: 767px) {
+  .u-drawer-head { padding: 10px 8px 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); }
+  .u-drawer-head .u-modal-x { width: 40px; height: 40px; }
+  .u-drawer-body { padding: 14px 16px; }
+  .u-drawer-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+}
 .u-drawer textarea.input, .u-modal textarea.input { min-height: 8.5em; font-size: 15px; line-height: 1.8; resize: vertical; }
 </style>

@@ -65,4 +65,15 @@ const { requestClose } = useCloseGuard(shell, {
 .u-modal-head h2 { margin: 0; font-size: 17px; }
 .u-modal-body { padding: 16px 20px; overflow: auto; flex: 1; min-height: 0; }
 .u-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel2); border-radius: 0 0 12px 12px; }
+/* 手机：弹窗贴底、占满宽度（底部弹层），按钮区避开 Home 指示条 */
+@media (max-width: 767px) {
+  .n-modal-container .n-modal-body-wrapper .n-modal-scroll-content { align-items: flex-end !important; }
+  .u-modal { width: 100vw !important; max-width: 100vw; margin: 0 !important; align-self: flex-end; }
+  .u-modal--full, .u-modal > .card, .u-modal > div > .card, .u-modal > form.card { width: 100% !important; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0; }
+  .u-modal-head { padding: 14px 52px 10px 16px; }
+  .u-modal-body { padding: 14px 16px; }
+  .u-modal-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-radius: 0; flex-wrap: wrap; }
+  .u-modal-foot .btn { flex: 1 1 auto; }
+  .u-modal-x { width: 36px; height: 36px; top: 8px; right: 8px; }
+}
 </style>
