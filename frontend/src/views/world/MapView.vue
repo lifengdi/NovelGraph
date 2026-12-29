@@ -144,31 +144,67 @@ async function mountMap() {
   setBase()
 }
 let fitZoom = 0
-function setBase() {
+function setBase(fit = true) {
   if (!map || !layer.value) return
   img?.remove()
-  const b: L.LatLngBoundsExpression = [[0, 0], [layer.value.height, layer.value.width]]
-  if (layer.value.image_url) img = L.imageOverlay(`${layer.value.image_url}?v=${layer.value.version}`, b).addTo(map)
-  else img = blankCanvas(layer.value.width, layer.value.height).addTo(map)
-  map.setMaxBounds(L.latLngBounds(b).pad(0.5))
-  resetView()
-  fitZoom = map.getZoom()
-  zoomPct.value = 100
+  const blank = !layer.value.image_url
+  const bx = blank ? canvasBox.value : { x0: 0, y0: 0, x1: layer.value.width, y1: layer.value.height }
+  const b: L.LatLngBoundsExpression = [[bx.y0, bx.x0], [bx.y1, bx.x1]]
+  if (!blank) img = L.imageOverlay(`${layer.value.image_url}?v=${layer.value.version}`, b).addTo(map)
+  else img = blankCanvas(bx).addTo(map)
+  // 空白画布像 draw.io 一样可以往四周拖出去画：可平移范围放大到画布的 2 倍；在外面放东西，画布会自动长过去
+  map.setMaxBounds(L.latLngBounds(b).pad(blank ? 1 : 0.5))
+  shownBox = bx
+  if (fit) {
+    resetView()
+    fitZoom = map.getZoom()
+    zoomPct.value = 100
+  }
   draw()
 }
 // 没有底图：画一张浅色画布 + 网格（每 100 像素一条细线，每 500 一条粗线），方便对位
-function blankCanvas(wd: number, ht: number): L.Layer {
+interface Box { x0: number; y0: number; x1: number; y1: number }
+let shownBox: Box | null = null
+const MARGIN = 300 // 内容离画布边缘至少留这么多，不够就自动扩大
+const snap = (v: number, up: boolean) => (up ? Math.ceil(v / 100) * 100 : Math.floor(v / 100) * 100)
+/** 空白画布的实际范围：初始尺寸 ∪ 所有要素外扩 MARGIN（可以长到负坐标），按 100 对齐。 */
+const canvasBox = computed<Box>(() => {
+  const l = layer.value
+  const box: Box = { x0: 0, y0: 0, x1: l?.width ?? 2000, y1: l?.height ?? 1400 }
+  for (const f of features.value) {
+    const pts = f.kind === 'point' ? [pointXY(f)].filter(Boolean) as Pt[] : lineXY(f)
+    for (const [x, y] of pts) {
+      box.x0 = Math.min(box.x0, snap(x - MARGIN, false)); box.y0 = Math.min(box.y0, snap(y - MARGIN, false))
+      box.x1 = Math.max(box.x1, snap(x + MARGIN, true)); box.y1 = Math.max(box.y1, snap(y + MARGIN, true))
+    }
+  }
+  return box
+})
+watch(canvasBox, (b) => {
+  if (!map || !layer.value || layer.value.image_url || !shownBox) return
+  if (b.x0 !== shownBox.x0 || b.y0 !== shownBox.y0 || b.x1 !== shownBox.x1 || b.y1 !== shownBox.y1) {
+    const c = map.getCenter(), z = map.getZoom()
+    setBase(false)
+    map.setView(c, z, { animate: false })
+  }
+})
+function blankCanvas(b: Box): L.Layer {
+  // 单独的底层窗格，保证画布在所有要素下面
+  if (map && !map.getPane('ngCanvas')) { const pn = map.createPane('ngCanvas'); pn.style.zIndex = '150' }
+  const pane = 'ngCanvas'
   const g = L.layerGroup()
   const dark = document.documentElement.classList.contains('dark')
-  L.rectangle([[0, 0], [ht, wd]], { stroke: true, color: dark ? '#3b4a5a' : '#d6d0bf', weight: 1, fillColor: dark ? '#1a2430' : '#f7f3e8', fillOpacity: 1, interactive: false }).addTo(g)
-  for (let x = 100; x < wd; x += 100) L.polyline([[0, x], [ht, x]], { color: dark ? '#2b3a4a' : '#e6dfcc', weight: x % 500 ? 0.6 : 1.2, interactive: false }).addTo(g)
-  for (let y = 100; y < ht; y += 100) L.polyline([[y, 0], [y, wd]], { color: dark ? '#2b3a4a' : '#e6dfcc', weight: y % 500 ? 0.6 : 1.2, interactive: false }).addTo(g)
+  L.rectangle([[b.y0, b.x0], [b.y1, b.x1]], { stroke: true, color: dark ? '#3b4a5a' : '#d6d0bf', weight: 1, fillColor: dark ? '#1a2430' : '#f7f3e8', fillOpacity: 1, interactive: false, pane }).addTo(g)
+  const line = (v: number) => ({ pane, color: dark ? '#2b3a4a' : '#e6dfcc', weight: v % 500 ? 0.6 : 1.2, interactive: false })
+  for (let x = b.x0 + 100; x < b.x1; x += 100) L.polyline([[b.y0, x], [b.y1, x]], line(x)).addTo(g)
+  for (let y = b.y0 + 100; y < b.y1; y += 100) L.polyline([[y, b.x0], [y, b.x1]], line(y)).addTo(g)
   return g
 }
 function resetView() {
   if (!map || !layer.value) return
   map.invalidateSize()
-  map.fitBounds([[0, 0], [layer.value.height, layer.value.width]])
+  const b = layer.value.image_url ? { x0: 0, y0: 0, x1: layer.value.width, y1: layer.value.height } : canvasBox.value
+  map.fitBounds([[b.y0, b.x0], [b.y1, b.x1]])
 }
 const zoomBy = (d: number) => map?.setZoom(map.getZoom() + d)
 
@@ -254,7 +290,9 @@ watch(mode, () => (drawPts.value = []))
 
 function onMapClick(e: L.LeafletMouseEvent) {
   const p = xy(e.latlng)
-  if (!layer.value || p[0] < 0 || p[1] < 0 || p[0] > layer.value.width || p[1] > layer.value.height) return
+  if (!layer.value) return
+  // 有底图时只能点在图内；空白画布可以点在任何地方，画布随后自动扩大
+  if (layer.value.image_url && (p[0] < 0 || p[1] < 0 || p[0] > layer.value.width || p[1] > layer.value.height)) return
   if (mode.value === 'point') openPlace(p)
   else if (mode.value === 'region') drawPts.value = [...drawPts.value, p]
   else if (mode.value === 'view') sel.value = null
