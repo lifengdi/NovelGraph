@@ -8,20 +8,29 @@
 ## 一键安装 / 升级（Docker）
 
 ```bash
-# 安装（域名已解析到本机，自带数据库）
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
-# 本机试用
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --local
-# 前面已有 Nginx（Nginx 管证书，转发到 127.0.0.1:18680，配置见 deploy/nginx.conf.example）
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost --behind-nginx
-# 使用已有 PostgreSQL
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --db-host 10.0.0.5
-# 升级：再运行一次（保留配置与数据，升级前自动备份）
+# 安装：会询问域名和数据库
 curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
-# 卸载：--uninstall（保留数据）；--uninstall --purge（删除数据）
 ```
 
-国内服务器加 `--cn`（pip、npm、apt 改用国内源；访问 pypi.org 不通时也会自动切换）。
+装好后用 `novelgraph` 命令管理（配置与数据都保留）：
+
+```bash
+novelgraph upgrade             # 升级（升级前自动备份）
+novelgraph status              # 查看容器状态
+novelgraph logs app            # 看日志
+novelgraph backup              # 立即备份
+novelgraph restart             # 重启
+novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
+```
+
+不想交互时直接给参数，例如：
+
+```bash
+curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
+# 本机试用：--local；前面已有 Nginx：--behind-nginx（配置见 deploy/nginx.conf.example）；已有 PostgreSQL：--db-host 10.0.0.5
+```
+
+国内服务器会自动改用国内源（pypi.org 不通时）；也可以手动加 `--cn`。
 
 其他参数：`--dir`、`--ref`、`--repo`、`--http-port`、`--https-port`、`--no-backup`、`-y`，见 `install.sh` 开头注释。私有仓库请用 `--repo git@gitee.com:lifengdi/novel-graph.git`，并先配置好 SSH 访问。
 

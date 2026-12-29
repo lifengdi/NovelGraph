@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # NovelGraph 一键安装 / 升级脚本（Docker 部署）
 #
-# 安装：
-#   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
-# 升级（在已安装的机器上再跑一次即可，配置与数据都保留）：
+# 安装（会询问域名和数据库；国内网络自动换源）：
 #   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
+# 装好后会生成管理命令 novelgraph（配置与数据都保留）：
+#   novelgraph upgrade | status | logs [app] | backup | restart | uninstall [--purge]
 #
 # 参数：
 #   --dir DIR        安装目录（默认 root 为 /opt/novelgraph，普通用户为 ~/novelgraph）
@@ -41,13 +41,17 @@ ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 s
   printf -v "$__v" '%s' "${__a:-$__d}"
 }
 
+CMD=install
+case "${1:-}" in install|upgrade|uninstall|status|logs|backup|restart) CMD=$1; shift;; esac
+[ "$CMD" = uninstall ] && UNINSTALL=1
+LOGSVC=""
 while [ $# -gt 0 ]; do case "$1" in
   --dir) DIR=$2; shift 2;; --domain) DOMAIN=$2; shift 2;; --db-host) DBHOST=$2; SELF=0; shift 2;;
   --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --cn) CN=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
   --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
   --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
   -y|--yes) YES=1; shift;; -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0;;
-  *) die "未知参数 $1（--help 查看用法）";; esac; done
+  *) if [ "$CMD" = logs ] && [ -z "$LOGSVC" ]; then LOGSVC=$1; shift; else die "未知参数 $1（--help 查看用法）"; fi;; esac; done
 
 # 已安装时沿用当时的 compose 项目名
 if [ -z "${NG_PROJECT:-}" ] && [ -f "$DIR/deploy/.env" ]; then
@@ -63,6 +67,14 @@ else die "需要 docker compose 插件（或 docker-compose）"; fi
 for t in openssl curl; do command -v $t >/dev/null || die "需要 $t"; done
 
 dc() { (cd "$DIR/deploy" && "${DC[@]}" -p "$PROJECT" $(grep -qE '^DATABASE_URL=.*@db:5432/' .env 2>/dev/null && echo --profile selfhost) "$@"); }
+
+# ---------- 日常命令 ----------
+case "$CMD" in
+  status)  [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc ps; exit 0;;
+  logs)    [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc logs -f --tail 200 $LOGSVC; exit 0;;
+  restart) [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc restart; exit 0;;
+  backup)  [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; (cd "$DIR/deploy" && scripts/backup-now.sh) && say "备份完成（在 objects 数据卷 backups/ 下）"; exit 0;;
+esac
 
 # ---------- 卸载 ----------
 if [ "$UNINSTALL" = 1 ]; then
@@ -144,9 +156,6 @@ if [ "$FRESH" = 1 ]; then
     grep -q '^UPSTREAM_PROXIES=' .env || echo "UPSTREAM_PROXIES=172.16.0.0/12" >> .env
   fi
   sed -i.bak "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$PROJECT|" .env && rm -f .env.bak
-  if [ "$CN" = 0 ] && ! curl -fsS --max-time 5 -o /dev/null https://pypi.org/simple/pip/ 2>/dev/null; then
-    warn "访问 pypi.org 很慢或不通，自动改用国内源（不想要就删掉 .env 里的 PIP_INDEX_URL、NPM_REGISTRY、APT_MIRROR）"; CN=1
-  fi
   if [ "$SELF" = 0 ]; then
     warn "使用已有数据库：请先在数据库里建好空库 novelgraph，并编辑 $DIR/deploy/.env.ops 的 SUPERUSER_DATABASE_URL 为主账号；托管库在各连接串末尾加 ?sslmode=verify-full"
     ask c "改好后按回车继续（Ctrl+C 退出，改完再运行本脚本）" ""
@@ -159,13 +168,16 @@ else
   fi
 fi
 
-# 国内源：写进 .env（已有值不覆盖）
+# 国内源：写进 .env（已有值不覆盖）；没配过国内源且 pypi.org 不通时自动启用
+if [ "$CN" = 0 ] && ! grep -qE '^PIP_INDEX_URL=.+' .env && ! curl -fsS --max-time 5 -o /dev/null https://pypi.org/simple/pip/ 2>/dev/null; then
+  warn "访问 pypi.org 很慢或不通，自动改用国内源（不想要就删掉 .env 里的 PIP_INDEX_URL、NPM_REGISTRY、APT_MIRROR）"; CN=1
+fi
 if [ "$CN" = 1 ]; then
   setv() { if grep -qE "^$1=.+" .env; then :; elif grep -qE "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else echo "$1=$2" >> .env; fi; }
   setv PIP_INDEX_URL https://mirrors.aliyun.com/pypi/simple/
   setv NPM_REGISTRY https://registry.npmmirror.com
   setv APT_MIRROR https://mirrors.aliyun.com/debian
-  say "构建使用国内源（pip：阿里云，npm：npmmirror，apt：清华）"
+  say "构建使用国内源（pip、apt：阿里云，npm：npmmirror）"
 fi
 
 # ---------- 构建、迁移、启动 ----------
@@ -179,6 +191,19 @@ if [ "$SITE" = ":80" ]; then URL="http://127.0.0.1:$(grep -E '^HTTP_BIND=' .env 
 for i in $(seq 1 30); do curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1 && break; sleep 2; done
 if curl -fsSk --max-time 3 "$URL/api/health" >/dev/null 2>&1; then say "服务正常：$URL"; else warn "健康检查没通过，查看日志：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app caddy"; fi
 
+# ---------- 安装管理命令 ----------
+BIN=/usr/local/bin; [ -w "$BIN" ] || BIN=$HOME/.local/bin
+NAME=$([ "$PROJECT" = novelgraph ] && echo novelgraph || echo "$PROJECT")
+mkdir -p "$BIN"
+cat > "$BIN/$NAME" <<EOF
+#!/usr/bin/env bash
+# NovelGraph 管理命令（由 install.sh 生成）：$NAME upgrade|status|logs [服务]|backup|restart|uninstall [--purge]
+t=\$(mktemp); cp "$DIR/install.sh" "\$t"
+NG_DIR="$DIR" NG_PROJECT="$PROJECT" NG_REPO="$REPO" bash "\$t" "\${@:-upgrade}"; rc=\$?; rm -f "\$t"; exit \$rc
+EOF
+chmod +x "$BIN/$NAME"
+case ":$PATH:" in *":$BIN:"*) ;; *) warn "$BIN 不在 PATH 里，管理命令请用全路径 $BIN/$NAME";; esac
+
 if [ "$FRESH" = 1 ]; then
   TOKEN=$(dc exec -T app cat /data/setup/setup-token 2>/dev/null || true)
   cat <<MSG
@@ -187,8 +212,9 @@ if [ "$FRESH" = 1 ]; then
   打开：      $([ "$SITE" = ":80" ] && echo "https://${DOMAIN}/setup（先按 $DIR/deploy/nginx.conf.example 配好 Nginx 转发到 $URL）" || echo "$URL/setup")
   初始化令牌：${TOKEN:-（没取到，运行：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app | grep 初始化令牌）}
   配置文件：  $DIR/deploy/.env、.env.ops（权限 600；SERVER_MASTER_KEYS 请另外备份，丢失后两步验证无法使用）
-  升级：      再次运行本安装脚本
-  卸载：      本脚本加 --uninstall（保留数据），或 --uninstall --purge（删除数据）
+  升级：      $NAME upgrade
+  其它：      $NAME status | logs [app] | backup | restart
+  卸载：      $NAME uninstall（保留数据），或 $NAME uninstall --purge（删除数据）
 MSG
 else
   say "升级完成（${VER}）"
