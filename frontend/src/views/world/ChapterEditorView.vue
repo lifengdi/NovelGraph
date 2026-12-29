@@ -494,10 +494,10 @@ void words
   <div>
     <LoadingSkeleton v-if="loading" :rows="8" />
     <div v-else-if="loadErr" class="banner err">{{ loadErr }} <button class="btn sm" @click="load">重试</button></div>
-    <div v-else-if="ch" class="grid g3" style="align-items: start">
+    <div v-else-if="ch" class="ed-grid">
       <div style="min-width: 0">
         <div class="row" style="margin-bottom: 10px">
-          <USelect inline :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
+          <USelect :width="340" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
             <option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}（{{ c.word_count }} 字）</option>
           </USelect>
           <span v-if="encrypted" class="lock">🔒 保存时在浏览器加密（AES-256-GCM）</span>
@@ -525,7 +525,7 @@ void words
         <div class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，按个人偏好的间隔自动保存到云端。</div>
       </div>
 
-      <div class="card" style="max-height: calc(100vh - 130px); overflow: auto">
+      <div class="card ed-side">
         <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" @meta="onMeta" @open-entity="openEntity" />
       </div>
     </div>
@@ -537,7 +537,10 @@ void words
 
 <style>
 .ProseMirror { outline: none; }
-.editor { min-height: 420px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--ng-editor-font-size, 15px); line-height: 1.9; max-width: var(--ng-line-width, 100%); margin-left: auto; margin-right: auto; box-sizing: border-box; }
+.ed-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 440px); gap: 16px; align-items: start; }
+.ed-side { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow: auto; padding: 14px; }
+@media (max-width: 1100px) { .ed-grid { grid-template-columns: 1fr; } .ed-side { position: static; max-height: none; } }
+.editor { min-height: calc(100vh - 230px); padding: 20px 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--ng-editor-font-size, 15px); line-height: 1.9; box-sizing: border-box; }
 .editor p { margin: 0 0 1em; }
 .editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .editor .mention { background: var(--brand2); color: var(--brand); border-radius: 4px; padding: 0 3px; cursor: pointer; }

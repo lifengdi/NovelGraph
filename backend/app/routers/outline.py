@@ -24,7 +24,7 @@ class VolumeIn(BaseModel):
     book_id: uuid.UUID
     seq: int | None = None
     name: str = Field(min_length=1, max_length=200)
-    chapters: list[int | None]
+    chapters: list[int | None] | None = None      # 不填：自动接在上一卷后面，结束章开放（写到哪章算哪章）
     map_note: str | None = None
     realm_note: str | None = None
     enemy_note: str | None = None
@@ -73,6 +73,21 @@ async def _check_overlap(c: AsyncConnection, book_id: uuid.UUID, rng: tuple, sel
         raise ApiError(409, "overlap", f"章节区间与「{hit}」重叠")
 
 
+async def _auto_range(c: AsyncConnection, book_id: uuid.UUID) -> tuple[int, int | None]:
+    """新卷不填范围时：接在最后一卷后面。最后一卷如果还是开放的（结束章为空），在它最后一章之后收口。"""
+    last = await db.one(c, """SELECT id, lower(chapters) AS a, upper(chapters) AS b FROM outline_volume
+                              WHERE book_id = :b AND deleted_at IS NULL ORDER BY lower(chapters) DESC LIMIT 1""", b=book_id)
+    if not last:
+        first = await db.scalar(c, "SELECT min(no) FROM chapter WHERE book_id = :b AND deleted_at IS NULL", b=book_id)
+        return (1 if first is None else min(first, 1)), None
+    if last["b"] is not None:
+        return last["b"], None
+    top = await db.scalar(c, "SELECT max(no) FROM chapter WHERE book_id = :b AND deleted_at IS NULL AND no >= :a", b=book_id, a=last["a"])
+    start = (top or last["a"]) + 1
+    await db.execute(c, "UPDATE outline_volume SET chapters = int4range(:a, :s) WHERE id = :id", a=last["a"], s=start, id=last["id"])
+    return start, None
+
+
 # ---------------- 卷 ----------------
 @router.get("/worlds/{w}/outline/volumes")
 async def list_volumes(w: uuid.UUID, book: uuid.UUID | None = None, c: AsyncConnection = Depends(conn)):
@@ -85,7 +100,10 @@ async def create_volume(w: uuid.UUID, body: VolumeIn, c: AsyncConnection = Depen
     await require_role(c, w, "editor")
     if not await db.scalar(c, "SELECT 1 FROM book WHERE id = :b AND world_id = :w AND deleted_at IS NULL", b=body.book_id, w=w):
         raise bad_request("书不存在")
-    rng = _range(body.chapters)
+    if body.chapters is None or body.chapters[:1] in ([], [None]):
+        rng = await _auto_range(c, body.book_id)
+    else:
+        rng = _range(body.chapters)
     await _check_overlap(c, body.book_id, rng, None)
     d = body.model_dump()
     d["chapters"] = list(rng)

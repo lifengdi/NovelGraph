@@ -131,12 +131,34 @@ async def create_chapter(w: uuid.UUID, body: ChapterIn, c: AsyncConnection = Dep
     await require_role(c, w, "editor")
     await _check_book(c, w, body.book_id)
     no = body.no
+    vol = None
+    if body.volume is not None:
+        vol = await db.one(c, """SELECT id, lower(chapters) AS a, upper(chapters) AS b FROM outline_volume
+                                 WHERE book_id = :b AND seq = :s AND deleted_at IS NULL""", b=body.book_id, s=body.volume)
+        if not vol:
+            raise bad_request(f"这本书没有第 {body.volume} 卷")
+    if no is None and vol is not None:
+        # 选了卷、没填章号：接在这一卷最后一章后面；后面已有章节时插入（后续章号顺延）
+        top = await db.scalar(c, "SELECT max(no) FROM chapter WHERE book_id = :b AND deleted_at IS NULL AND no >= :a AND (CAST(:z AS int) IS NULL OR no < :z)",
+                              b=body.book_id, a=vol["a"], z=vol["b"])
+        no = (top + 1) if top is not None else vol["a"]
+        if await db.scalar(c, "SELECT 1 FROM chapter WHERE book_id = :b AND no = :n AND deleted_at IS NULL", b=body.book_id, n=no):
+            body.insert = True
     if no is None:
         no = await db.scalar(c, "SELECT coalesce(max(no), 0) + 1 FROM chapter WHERE book_id = :b AND deleted_at IS NULL", b=body.book_id)
     elif await db.scalar(c, "SELECT 1 FROM chapter WHERE book_id = :b AND no = :n AND deleted_at IS NULL", b=body.book_id, n=no):
         if not body.insert:
             raise ApiError(409, "duplicate", f"第 {no} 章已存在；要插入请带 insert=true", {"no": no})
         await db.execute(c, "SELECT chapter_shift(:b, :f, 1)", b=body.book_id, f=no)
+        # 卷的章节范围跟着顺延。新章属于哪一卷（vid）决定边界：插在某卷末尾时，那一卷的结束章 +1，下一卷整体后移
+        await db.execute(c, """UPDATE outline_volume v SET chapters = int4range(
+                                   lower(chapters) + CASE WHEN lower(chapters) > :n OR (lower(chapters) = :n AND v.id IS DISTINCT FROM CAST(:vid AS uuid)) THEN 1 ELSE 0 END,
+                                   CASE WHEN upper(chapters) IS NULL THEN NULL
+                                        WHEN upper(chapters) > :n OR (upper(chapters) = :n AND v.id = CAST(:vid AS uuid)) THEN upper(chapters) + 1
+                                        ELSE upper(chapters) END)
+                               WHERE book_id = :b AND deleted_at IS NULL
+                                 AND (lower(chapters) >= :n OR upper(chapters) IS NULL OR upper(chapters) >= :n)""",
+                         b=body.book_id, n=no, vid=vol["id"] if vol else None)
     d = body.model_dump(exclude={"insert", "no", "book_id"})
     tsv = await _tsv(c, w, body.title, body.outline, None)
     row = await db.one(c, f"""
@@ -146,6 +168,11 @@ async def create_chapter(w: uuid.UUID, body: ChapterIn, c: AsyncConnection = Dep
         RETURNING {SEL}""", id=uuid.uuid4(), w=w, b=body.book_id, no=no, volume=d["volume"], title=d["title"], outline=d["outline"],
                        hook=d["hook"], req=crud.pg_array(d["requirements"]), pov=d["pov_entity"], tw=d["target_words"],
                        wy=d["world_year"], tsv=tsv)
+    if vol is not None and vol["b"] is not None and no >= vol["b"]:
+        # 章号超出了这一卷的结束章：结束章往后放（不与下一卷重叠时）
+        await db.execute(c, """UPDATE outline_volume SET chapters = int4range(lower(chapters), :e) WHERE id = :id
+                                 AND NOT EXISTS (SELECT 1 FROM outline_volume o WHERE o.book_id = :b AND o.deleted_at IS NULL AND o.id <> :id
+                                                   AND o.chapters && int4range(:s, :e))""", e=no + 1, s=vol["b"], id=vol["id"], b=body.book_id)
     return crud.norm(row)
 
 

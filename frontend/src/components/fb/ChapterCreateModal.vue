@@ -15,16 +15,27 @@ const props = defineProps<{ worldId: string; books: Book[]; bookId: string | nul
 const emit = defineEmits<{ saved: [id: string] }>()
 const msg = useMessage()
 
-const form = reactive({ book: '', no: '' as string | number, title: '', year: '' as string | number, outline: '', hook: '', target: '' as string | number, insert: false })
+const vols = ref<{ seq: number; name: string; chapters: (number | null)[] }[]>([])
+const form = reactive({ book: '', vol: null as number | null, no: '' as string | number, title: '', year: '' as string | number, outline: '', hook: '', target: '' as string | number, insert: false })
 const err = ref('')
 const busy = ref(false)
 const askInsert = ref(false)
 
+// 选书后取它的卷；默认放进最后一卷（没有卷就不分卷）
+async function loadVols() {
+  vols.value = form.book ? await api.get<typeof vols.value>(`/worlds/${props.worldId}/outline/volumes`, { query: { book: form.book }, quiet: true }).catch(() => []) : []
+  vols.value.sort((a, b) => a.seq - b.seq)
+  form.vol = vols.value.length ? vols.value[vols.value.length - 1].seq : null
+}
+watch(() => form.book, () => void loadVols())
+const volLabel = (v: { seq: number; name: string; chapters: (number | null)[] }) =>
+  `第 ${v.seq} 卷 · ${v.name}（第 ${v.chapters[0] ?? '?'} 章起${v.chapters[1] != null ? `，到第 ${v.chapters[1] - 1} 章` : ''}）`
 watch(show, (v) => {
   if (!v) return
-  Object.assign(form, { book: props.bookId ?? props.books[0]?.id ?? '', no: '', title: '', year: '', outline: '', hook: '', target: '', insert: false })
+  Object.assign(form, { book: props.bookId ?? props.books[0]?.id ?? '', vol: null, no: '', title: '', year: '', outline: '', hook: '', target: '', insert: false })
   if (props.outlineMode && props.nextNo) form.no = props.nextNo
   err.value = ''
+  void loadVols()
 })
 
 async function submit(insert = form.insert) {
@@ -37,7 +48,7 @@ async function submit(insert = form.insert) {
   busy.value = true
   try {
     const r = await api.post<{ id: string; no: number }>(`/worlds/${props.worldId}/chapters`, {
-      book_id: form.book, no, title: form.title.trim() || null, outline: form.outline.trim() || null, hook: form.hook.trim() || null,
+      book_id: form.book, volume: form.vol, no, title: form.title.trim() || null, outline: form.outline.trim() || null, hook: form.hook.trim() || null,
       target_words: form.target === '' ? null : Number(form.target), world_year: form.year === '' ? null : Number(form.year), insert,
     }, { quiet: true })
     msg.success(insert && no ? `已插入第 ${r.no} 章，后面的章节顺延` : `已新建第 ${r.no} 章`)
@@ -57,9 +68,17 @@ async function submit(insert = form.insert) {
     <div>
       <form class="card" style="width: 560px" @submit.prevent="submit()">
         <h2>{{ outlineMode ? '新建章纲' : '新建章节' }}</h2>
-        <label class="field"><span>所属书</span><USelect v-model="form.book"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect></label>
         <div class="grid g2" style="gap: 0 10px">
-          <label class="field"><span>章节号{{ outlineMode ? ' *' : '（留空 = 追加到末尾）' }}</span><input v-model="form.no" class="input" type="number" min="1" /></label>
+          <label class="field"><span>所属书</span><USelect v-model="form.book"><option v-for="b in books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect></label>
+          <label class="field"><span>所属卷</span>
+            <USelect v-model="form.vol" :placeholder="vols.length ? '不分卷' : '这本书还没有分卷'">
+              <option :value="null">不分卷</option>
+              <option v-for="v in vols" :key="v.seq" :value="v.seq">{{ volLabel(v) }}</option>
+            </USelect>
+          </label>
+        </div>
+        <div class="grid g2" style="gap: 0 10px">
+          <label class="field"><span>章节号{{ outlineMode ? ' *' : form.vol != null ? '（留空 = 接在这一卷最后）' : '（留空 = 追加到末尾）' }}</span><input v-model="form.no" class="input" type="number" min="1" /></label>
           <label class="field"><span>章名{{ outlineMode ? '' : ' *' }}</span><input v-model="form.title" class="input" maxlength="200" /></label>
           <label class="field"><span>世界历（这一章发生在哪一年，跨书比较用）</span><input v-model="form.year" class="input" type="number" /></label>
           <label class="field"><span>目标字数</span><input v-model="form.target" class="input" type="number" min="0" placeholder="例如 3000" /></label>

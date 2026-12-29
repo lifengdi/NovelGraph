@@ -187,6 +187,12 @@ async function saveField(field: 'summary' | 'background' | 'motive' | 'secret', 
   msg.success('已保存（版本 +1，旧版本进历史）')
   await load()
 }
+// 返回上一页（从关系图、大纲等进来就回到那里）；直接打开链接、没有上一页时回设定库
+const canBack = computed(() => !!(window.history.state as { back?: string } | null)?.back)
+function goBack() {
+  if (canBack.value) router.back()
+  else router.push({ name: 'entities', params: { world: w.value }, query: { type: e.value?.type } })
+}
 const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { world: w.value, id: i } })
 </script>
 
@@ -195,7 +201,7 @@ const openEnt = (i: string) => router.push({ name: 'entity-detail', params: { wo
   <div v-else-if="err" class="banner err">{{ err }} <button class="btn sm" @click="router.push({ name: 'entities', params: { world: w } })">回设定库</button></div>
   <div v-else-if="d && e" class="card">
     <div class="row">
-      <button class="btn sm" @click="router.push({ name: 'entities', params: { world: w }, query: { type: e.type } })">← {{ e.type }}</button>
+      <button class="btn sm" :title="canBack ? '返回上一页' : '回到设定库'" @click="goBack">← 返回</button>
       <h2 style="margin: 0">{{ e.name }}</h2>
       <span class="tag" :style="{ background: sch.color(e.type), color: '#fff', margin: 0 }">{{ e.type }}</span>
       <span v-for="t in e.tags" :key="t" class="tag" style="margin: 0">{{ t }}</span>

@@ -14,7 +14,16 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ (e: 'update:show', v: boolean): void; (e: 'close'): void }>()
 const shell = ref<HTMLElement>()
-const w = computed(() => (typeof props.width === 'number' ? props.width : props.width))
+// 可拖动左边缘调宽；宽度记在本机（所有抽屉共用），下次打开沿用
+const KEY = 'ng_drawer_width'
+const saved = Number(localStorage.getItem(KEY)) || 0
+const base = typeof props.width === 'number' ? props.width : 640
+const w = ref(Math.min(Math.max(saved || Math.max(base, Math.round(window.innerWidth * 0.5)), 420), window.innerWidth - 80))
+function onWidth(v: number) {
+  w.value = v
+  localStorage.setItem(KEY, String(Math.round(v)))
+}
+const maxW = computed(() => window.innerWidth - 80)
 const { requestClose } = useCloseGuard(shell, {
   show: () => props.show,
   closable: () => props.closable,
@@ -25,7 +34,7 @@ const { requestClose } = useCloseGuard(shell, {
 </script>
 
 <template>
-  <NDrawer :show="show" :width="w" placement="right" :mask-closable="false" :close-on-esc="false" :trap-focus="false" @update:show="(v: boolean) => !v && requestClose()">
+  <NDrawer :show="show" :default-width="w" resizable :min-width="420" :max-width="maxW" placement="right" @update:width="onWidth" :mask-closable="false" :close-on-esc="false" :trap-focus="false" @update:show="(v: boolean) => !v && requestClose()">
     <div ref="shell" class="u-drawer" role="dialog" aria-modal="true" :aria-label="title">
       <div class="u-drawer-head">
         <h2><slot name="title">{{ title }}</slot></h2>
@@ -39,6 +48,8 @@ const { requestClose } = useCloseGuard(shell, {
 </template>
 
 <style>
+.n-drawer .n-drawer__resize-trigger { width: 6px; }
+.n-drawer .n-drawer__resize-trigger:hover { background: color-mix(in srgb, var(--brand) 25%, transparent); }
 .u-drawer { height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); }
 .u-drawer-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px 22px; border-bottom: 1px solid var(--line); }
 .u-drawer-head h2 { margin: 0; font-size: 17px; }
