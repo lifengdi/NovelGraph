@@ -23,16 +23,67 @@ novelgraph restart             # 重启
 novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 ```
 
-不想交互时直接给参数，例如：
+### 安装参数
+
+参数写在 `bash -s --` 后面：`curl -fsSL <install.sh 地址> | bash -s -- <参数>`。没给的参数会在终端里询问，加 `-y` 则全用默认值。
+
+| 参数 | 说明 | 默认 |
+|---|---|---|
+| `--domain HOST` | 站点域名，需已解析到本机；Caddy 用它自动申请 HTTPS 证书 | 询问，回车为 localhost |
+| `--local` | 本机试用：域名 localhost，只监听 127.0.0.1:18680 / 18643 | 否 |
+| `--selfhost` | 使用自带的 PostgreSQL 容器 | 是 |
+| `--db-host HOST` | 使用已有的 PostgreSQL（私网地址），需先建好空库 `novelgraph` | 否 |
+| `--behind-nginx` | 前面已有 Nginx：只走 HTTP 并绑 127.0.0.1:18680，证书由 Nginx 管 | 否 |
+| `--http-port N` | HTTP 端口 | 80（`--local`、`--behind-nginx` 为 18680） |
+| `--https-port N` | HTTPS 端口 | 443（`--local`、`--behind-nginx` 为 18643） |
+| `--cn` | 构建镜像用国内源：pip、apt 用阿里云，npm 用 npmmirror | 连不上 pypi.org 时自动开启 |
+| `--dir DIR` | 安装目录 | root 为 `/opt/novelgraph`，普通用户为 `~/novelgraph` |
+| `--ref REF` | 安装的分支、标签或提交 | `master` |
+| `--repo URL` | 代码仓库；私有仓库用 SSH 地址，并先配好 SSH 访问 | `https://gitee.com/lifengdi/novel-graph.git` |
+| `--no-backup` | 升级前不备份 | 否 |
+| `-y`, `--yes` | 不询问，全用默认值 | 否 |
+
+域名、数据库、端口、Nginx 这些参数只在首次安装时生效，会写进 `deploy/.env`。以后要改，就编辑 `.env`，再运行 `novelgraph restart`。
+
+也可以用环境变量：`NG_DIR`（安装目录）、`NG_REF`（分支）、`NG_REPO`（仓库）、`NG_PROJECT`（compose 项目名，同一台机器装多套时用，默认 `novelgraph`；管理命令也会用这个名字）。
+
+### 安装示例
 
 ```bash
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --domain novel.example.com --selfhost
-# 本机试用：--local；前面已有 Nginx：--behind-nginx（配置见 deploy/nginx.conf.example）；已有 PostgreSQL：--db-host 10.0.0.5
+URL=https://gitee.com/lifengdi/novel-graph/raw/master/install.sh
+
+# 公网服务器，自带数据库，Caddy 自动申请证书（80、443 端口要能从外面访问）
+curl -fsSL $URL | bash -s -- --domain novel.example.com --selfhost -y
+
+# 本机试用，装好后打开 https://localhost:18643
+curl -fsSL $URL | bash -s -- --local -y
+
+# 前面已有 Nginx：Nginx 转发到 127.0.0.1:18680，配置见 deploy/nginx.conf.example
+curl -fsSL $URL | bash -s -- --domain novel.example.com --behind-nginx -y
+
+# 使用已有 PostgreSQL（安装中途会提示你改 .env.ops 的主账号连接串）
+curl -fsSL $URL | bash -s -- --domain novel.example.com --db-host 10.0.0.5
+
+# 国内服务器，强制用国内源，并换一个端口
+curl -fsSL $URL | bash -s -- --domain novel.example.com --cn --https-port 8443
+
+# 装到指定目录，安装指定版本
+curl -fsSL $URL | bash -s -- --domain novel.example.com --dir /data/novelgraph --ref v1.0
+
+# 私有仓库
+curl -fsSL $URL | bash -s -- --domain novel.example.com --repo git@gitee.com:lifengdi/novel-graph.git
+
+# 同一台机器再装一套（换目录、项目名和端口）
+curl -fsSL $URL | NG_PROJECT=ng2 bash -s -- --dir /opt/ng2 --domain ng2.example.com --behind-nginx --http-port 18681 --https-port 18644 -y
 ```
 
-国内服务器会自动改用国内源（pypi.org 不通时）；也可以手动加 `--cn`。
+升级、卸载也可以不用 `novelgraph` 命令，直接用安装脚本：
 
-其他参数：`--dir`、`--ref`、`--repo`、`--http-port`、`--https-port`、`--no-backup`、`-y`，见 `install.sh` 开头注释。私有仓库请用 `--repo git@gitee.com:lifengdi/novel-graph.git`，并先配置好 SSH 访问。
+```bash
+curl -fsSL $URL | bash                            # 升级，等于 novelgraph upgrade
+curl -fsSL $URL | bash -s -- upgrade --no-backup  # 升级前不备份
+curl -fsSL $URL | bash -s -- uninstall --purge    # 卸载并删除数据（会要求输入 yes 确认，不可恢复）
+```
 
 ## 目录
 
