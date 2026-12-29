@@ -164,7 +164,7 @@ if [ "$CN" = 1 ]; then
   setv() { if grep -qE "^$1=.+" .env; then :; elif grep -qE "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else echo "$1=$2" >> .env; fi; }
   setv PIP_INDEX_URL https://mirrors.aliyun.com/pypi/simple/
   setv NPM_REGISTRY https://registry.npmmirror.com
-  setv APT_MIRROR https://mirrors.tuna.tsinghua.edu.cn/debian
+  setv APT_MIRROR https://mirrors.aliyun.com/debian
   say "构建使用国内源（pip：阿里云，npm：npmmirror，apt：清华）"
 fi
 

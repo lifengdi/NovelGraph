@@ -16,7 +16,7 @@ RUN /opt/venv/bin/python -c "import tomllib;print('\n'.join(tomllib.load(open('p
 
 FROM python:3.12-slim-trixie
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/opt/venv/bin:$PATH
-# 网络受限时可指定镜像站：--build-arg APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/debian（compose 读 .env 的 APT_MIRROR）
+# 网络受限时可指定镜像站：--build-arg APT_MIRROR=https://mirrors.aliyun.com/debian（compose 读 .env 的 APT_MIRROR）
 ARG APT_MIRROR=
 RUN if [ -n "$APT_MIRROR" ]; then sed -i "s|http://deb.debian.org/debian|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; fi \
  && printf 'Acquire::Retries "8";\nAcquire::http::Timeout "60";\n' > /etc/apt/apt.conf.d/80retries \
