@@ -3,6 +3,11 @@
 {
 	# 管理接口只在容器内
 	admin localhost:2019
+	# 前面还有一层 Nginx 等反向代理时，填它到 Caddy 的来源网段（例如 Docker 网关 172.17.0.1/16），
+	# Caddy 才会沿用它给的 X-Forwarded-For（App 看到真实客户端 IP，登录限流才准）。没有前置代理就保持默认。
+	servers {
+		trusted_proxies static {$UPSTREAM_PROXIES:127.0.0.1/32}
+	}
 }
 
 {$SITE_ADDRESS:localhost} {

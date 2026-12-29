@@ -120,3 +120,16 @@ novelgraph-worker status                   # 检查配置与钥匙串
 - 指标：容器内网 `http://app:8000/api/v1/metrics`，带 `Authorization: Bearer $METRICS_TOKEN`。
 - 手动跑一轮定时任务：`docker compose run --rm --no-deps cron python -m ops.cron --once --all`。
 - 日志：`docker compose logs -f app ws-gateway cron caddy`。
+
+## 10. 前面用 Nginx
+
+Nginx 管域名和证书，Caddy 只走 HTTP 并只绑本机。示例配置见 `deploy/nginx.conf.example`（WebSocket、SSE 关缓冲、上传 25 MB、指标 403 都已写好）。`.env` 改：
+
+```
+SITE_ADDRESS=:80
+HTTP_BIND=127.0.0.1:8080
+HTTPS_BIND=127.0.0.1:8443
+UPSTREAM_PROXIES=172.16.0.0/12
+```
+
+然后 `scripts/upgrade.sh`。`UPSTREAM_PROXIES` 让 Caddy 采信 Nginx 传来的 `X-Forwarded-For`，App 才能看到真实客户端 IP（登录限流按 IP）。

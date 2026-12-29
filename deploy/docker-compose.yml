@@ -26,6 +26,7 @@ services:
       - "${HTTPS_BIND:-0.0.0.0:443}:443"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      UPSTREAM_PROXIES: ${UPSTREAM_PROXIES:-127.0.0.1/32}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
