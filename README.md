@@ -20,6 +20,7 @@ novelgraph status              # 查看容器状态
 novelgraph logs app            # 看日志
 novelgraph backup              # 立即备份
 novelgraph restart             # 重启
+novelgraph token               # 查看初始化令牌（初始化前有效）
 novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 ```
 

@@ -4,7 +4,7 @@
 # 安装（会询问域名和数据库；国内网络自动换源）：
 #   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
 # 装好后会生成管理命令 novelgraph（配置与数据都保留）：
-#   novelgraph upgrade | status | logs [app] | backup | restart | uninstall [--purge]
+#   novelgraph upgrade | status | logs [app] | backup | restart | token | uninstall [--purge]
 #
 # 参数：
 #   --dir DIR        安装目录（默认 root 为 /opt/novelgraph，普通用户为 ~/novelgraph）
@@ -42,7 +42,7 @@ ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 s
 }
 
 CMD=install
-case "${1:-}" in install|upgrade|uninstall|status|logs|backup|restart) CMD=$1; shift;; esac
+case "${1:-}" in install|upgrade|uninstall|status|logs|backup|restart|token) CMD=$1; shift;; esac
 [ "$CMD" = uninstall ] && UNINSTALL=1
 LOGSVC=""
 while [ $# -gt 0 ]; do case "$1" in
@@ -73,6 +73,8 @@ case "$CMD" in
   status)  [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc ps; exit 0;;
   logs)    [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc logs -f --tail 200 $LOGSVC; exit 0;;
   restart) [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; dc restart; exit 0;;
+  token)   [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; t=$(dc exec -T app cat /data/setup/setup-token </dev/null 2>/dev/null || true)
+           [ -n "$t" ] && echo "$t" || echo "没有令牌：已经初始化过，或 app 没在运行"; exit 0;;
   backup)  [ -d "$DIR/deploy" ] || die "没有在 $DIR 找到安装"; (cd "$DIR/deploy" && scripts/backup-now.sh) && say "备份完成（在 objects 数据卷 backups/ 下）"; exit 0;;
 esac
 
@@ -213,9 +215,11 @@ if [ "$FRESH" = 1 ]; then
   初始化令牌：${TOKEN:-（没取到，运行：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app | grep 初始化令牌）}
   配置文件：  $DIR/deploy/.env、.env.ops（权限 600；SERVER_MASTER_KEYS 请另外备份，丢失后两步验证无法使用）
   升级：      $NAME upgrade
-  其它：      $NAME status | logs [app] | backup | restart
+  其它：      $NAME status | logs [app] | backup | restart | token（取初始化令牌）
   卸载：      $NAME uninstall（保留数据），或 $NAME uninstall --purge（删除数据）
 MSG
 else
   say "升级完成（${VER}）"
+  TOKEN=$(dc exec -T app cat /data/setup/setup-token </dev/null 2>/dev/null || true)
+  [ -n "$TOKEN" ] && say "还没有初始化：打开 $([ "$SITE" = ":80" ] && echo "https://<你的域名>" || echo "$URL")/setup，初始化令牌：$TOKEN"
 fi
