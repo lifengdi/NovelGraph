@@ -33,9 +33,9 @@ const w = computed(() => route.params.world as string)
 
 const center = ref<string | null>((route.query.center as string) || null)
 const centerName = ref('')
-const depth = ref(2) // 99 = 全部
+const depth = ref(1) // 99 = 全局总览
 const relType = ref('')
-const useSlice = ref(true)
+const useSlice = ref(false) // 默认看全书；打开后按章节切片
 const ch = ref(1)
 const maxCh = ref(100)
 const nodes = ref<GNode[]>([])
@@ -54,7 +54,8 @@ const el = ref<HTMLDivElement>()
 let graph: Graph | null = null
 let seq = 0
 
-const slice = computed(() => (world.bookId && useSlice.value ? { book: world.bookId, chapter_no: ch.value } : {}))
+// 不切片时仍限定当前书（含全局关系）；切片时再加章节
+const slice = computed<{ book?: string; chapter_no?: number }>(() => (world.bookId ? { book: world.bookId, ...(useSlice.value ? { chapter_no: ch.value } : {}) } : {}))
 
 async function fetchData() {
   const my = ++seq
@@ -74,6 +75,11 @@ async function fetchData() {
     }
     if (my !== seq) return
     nodes.value = r.nodes
+    if (depth.value !== 99) {
+      // 只保留"以中心为圆心"的范围内的边：至少一端在内圈（最外圈之间的横向关系不画）
+      const d = new Map(r.nodes.map((n) => [n.id, n.depth ?? 0]))
+      r.edges = r.edges.filter((e) => Math.min(d.get(e.src) ?? 9, d.get(e.dst) ?? 9) < depth.value)
+    }
     edges.value = r.edges
     truncated.value = !!r.truncated
     clustered.value = !!r.clustered
@@ -93,22 +99,32 @@ async function fetchData() {
 function draw() {
   if (!el.value) return
   const labelFill = ui.dark ? '#e5e7eb' : '#111827'
-  const gn = nodes.value.map((n) => ({
-    id: n.id,
-    data: { ...n },
-    style: {
-      size: n.type === 'cluster' ? 30 + Math.min(40, (n.size ?? 1) * 1.5) : n.id === center.value ? 34 : 24,
-      fill: n.type === 'cluster' ? '#94a3b8' : n.color,
-      stroke: pathRes.value?.nodes.some((p) => p.id === n.id) ? '#e11d48' : '#fff',
-      lineWidth: pathRes.value?.nodes.some((p) => p.id === n.id) ? 4 : 2,
-      labelText: n.name,
-      labelFill,
-      labelFontSize: 12,
-      labelFontWeight: n.id === center.value ? 700 : 400,
-      labelPlacement: 'bottom',
-      cursor: 'pointer',
-    },
-  }))
+  const radial = depth.value !== 99 && !!center.value
+  const gn = nodes.value.map((n) => {
+    const isC = n.id === center.value
+    const onPath = pathRes.value?.nodes.some((p) => p.id === n.id)
+    const dep = n.depth ?? 0
+    return {
+      id: n.id,
+      data: { ...n },
+      style: {
+        size: n.type === 'cluster' ? 30 + Math.min(40, (n.size ?? 1) * 1.5) : isC ? 46 : dep <= 1 ? 28 : 22,
+        fill: n.type === 'cluster' ? '#94a3b8' : n.color,
+        fillOpacity: radial && dep >= 2 ? 0.75 : 1,
+        stroke: onPath ? '#e11d48' : isC ? n.color : ui.dark ? '#16202b' : '#fff',
+        lineWidth: onPath ? 4 : isC ? 3 : 2,
+        halo: isC, haloStroke: n.color, haloLineWidth: 14, haloStrokeOpacity: 0.18,
+        shadowColor: 'rgba(15,23,42,.18)', shadowBlur: isC ? 12 : 4,
+        labelText: n.name,
+        labelFill,
+        labelFontSize: isC ? 14 : 12,
+        labelFontWeight: isC ? 700 : 400,
+        labelPlacement: 'bottom',
+        labelBackground: true, labelBackgroundFill: ui.dark ? '#0f1720' : '#ffffff', labelBackgroundOpacity: 0.7, labelBackgroundRadius: 4,
+        cursor: 'pointer',
+      },
+    }
+  })
   const ge = edges.value.map((e) => {
     const sym = e.type === 'cluster' || sch.isSym(e.type)
     const c = e.type === 'cluster' ? '#94a3b8' : sch.relColor(e.type)
@@ -116,26 +132,36 @@ function draw() {
     return {
       id: e.id, source: e.src, target: e.dst, data: e,
       style: {
-        stroke: onPath ? '#e11d48' : c, lineWidth: onPath ? 3 : e.type === 'cluster' ? Math.min(6, 1 + (e.count ?? 1) / 5) : 1.6, lineDash: sym && e.type !== 'cluster' ? [5, 3] : undefined,
+        stroke: onPath ? '#e11d48' : c, strokeOpacity: e.src === center.value || e.dst === center.value || onPath ? 1 : 0.55,
+        lineWidth: onPath ? 3 : e.type === 'cluster' ? Math.min(6, 1 + (e.count ?? 1) / 5) : e.src === center.value || e.dst === center.value ? 2 : 1.3,
+        lineDash: sym && e.type !== 'cluster' ? [5, 3] : undefined,
         endArrow: !sym, labelText: e.type === 'cluster' ? `${e.count} 条` : e.type, labelFill: c, labelFontSize: 11, labelBackground: true,
         labelBackgroundFill: ui.dark ? '#16202b' : '#ffffff', labelBackgroundOpacity: 0.85,
       },
     }
   })
+  // 以中心为圆心的径向布局：1 跳在第一圈、2 跳在第二圈……；全局总览用力导向
+  const layout = radial
+    ? { type: 'radial', focusNode: center.value, unitRadius: Math.max(150, Math.min(260, 60 + gn.length * 6)), linkDistance: 200, preventOverlap: true, nodeSize: 56, nodeSpacing: 18, strictRadial: false, maxPreventOverlapIteration: 400 }
+    : { type: 'd3-force', link: { distance: 130 }, collide: { radius: 40 }, manyBody: { strength: -380 }, center: {} }
   if (!graph) {
     graph = new Graph({
       container: el.value,
-      autoFit: 'view',
+      autoFit: 'center',
+      animation: { duration: 350 },
       data: { nodes: gn, edges: ge },
-      layout: { type: 'd3-force', link: { distance: 130 }, collide: { radius: 40 }, manyBody: { strength: -380 }, center: {} },
-      behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
+      layout,
+      behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element', { type: 'hover-activate', degree: 1, inactiveState: 'inactive' }],
+      node: { state: { inactive: { fillOpacity: 0.25, labelFillOpacity: 0.35 }, active: { lineWidth: 3 } } },
+      edge: { state: { inactive: { strokeOpacity: 0.12, labelFillOpacity: 0.2 }, active: { lineWidth: 2.5 } } },
     } as never)
     graph.on('node:click', (ev: any) => void onNode(ev.target.id, false))
     graph.on('node:dblclick', (ev: any) => void onNode(ev.target.id, true))
-    void graph.render()
+    void graph.render().then(() => graph?.fitView({ when: 'overflow' } as never))
   } else {
+    graph.setLayout(layout as never)
     graph.setData({ nodes: gn, edges: ge } as never)
-    void graph.render()
+    void graph.render().then(() => graph?.fitView({ when: 'overflow' } as never))
   }
 }
 
@@ -169,7 +195,7 @@ async function expandCluster(c: GNode) {
 }
 function setCenter(id: string) {
   center.value = id
-  if (depth.value === 99) depth.value = 2
+  if (depth.value === 99) depth.value = 1
   centerName.value = nodes.value.find((n) => n.id === id)?.name ?? ''
   void router.replace({ query: { ...route.query, center: id } })
   void onNode(id, false)
@@ -197,9 +223,11 @@ onMounted(async () => {
   await sch.load(w.value)
   if (world.bookId) {
     const cs = await loadChapters(w.value, world.bookId)
-    maxCh.value = Math.max(1, ...cs.map((c) => c.no))
-    ch.value = maxCh.value
-  } else useSlice.value = false
+    const vols = await api.get<{ chapters: (number | null)[] }[]>(`/worlds/${w.value}/outline/volumes`, { query: { book: world.bookId }, quiet: true }).catch(() => [])
+    // 章节数取"已建章节"和"卷纲规划"里较大的那个，滑块才能拖到后面的剧情
+    maxCh.value = Math.max(1, ...cs.map((c) => c.no), ...vols.map((v) => (v.chapters?.[1] ?? 1) - 1))
+    ch.value = Math.max(1, ...cs.map((c) => c.no))
+  }
   if (!center.value) {
     const top = await api.get<{ nodes: { id: string; name: string }[] }>(`/worlds/${w.value}/graph/centrality`, { query: { limit: 1, book: world.bookId ?? undefined, chapter: world.bookId ? ch.value : undefined } }).catch(() => null)
     center.value = top?.nodes[0]?.id ?? null
@@ -222,62 +250,136 @@ onBeforeUnmount(() => {
   graph = null
 })
 const rels = computed(() => sel.value?.relations ?? [])
+const relGroups = computed(() => {
+  const m = new Map<string, typeof rels.value>()
+  for (const r of rels.value) m.set(r.type, [...(m.get(r.type) ?? []), r])
+  return [...m.entries()]
+})
+const shownTypes = computed(() => [...new Set(nodes.value.map((n) => n.type).filter((t) => t !== 'cluster'))])
+const stats = computed(() => ({ n: nodes.value.length, e: edges.value.length, ring1: nodes.value.filter((n) => n.depth === 1).length }))
+function zoom(f: number) { void graph?.zoomBy(f, { duration: 200 } as never) }
+function fit() { void graph?.fitView({ when: 'always' } as never, { duration: 300 } as never) }
 </script>
 
 <template>
-  <div>
-    <div class="row" style="margin-bottom: 12px; gap: 14px">
-      <span><b>时间切片</b> <label class="small"><input v-model="useSlice" type="checkbox" :disabled="!world.bookId" /> 按章节</label></span>
-      <span v-if="useSlice">第 <input v-model.number="ch" type="range" min="1" :max="maxCh" style="width: 240px; vertical-align: middle" aria-label="章节" /> <b>{{ ch }}</b> 章</span>
-      <span class="row" style="gap: 6px"><b>中心</b>
-        <span v-if="center" class="tag" style="margin: 0">{{ centerName || center.slice(0, 6) }}</span>
-        <div style="width: 180px"><EntityPicker :model-value="null" :world-id="w" placeholder="换一个中心…" @pick="(h) => setCenter(h.id)" /></div>
-      </span>
-      <span><b>范围</b>
-        <select v-model.number="depth" class="input" style="width: 90px"><option :value="1">1 跳</option><option :value="2">2 跳</option><option :value="3">3 跳</option><option :value="99">全部</option></select>
-      </span>
-      <span><b>关系</b>
-        <select v-model="relType" class="input" style="width: 120px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></select>
-      </span>
-      <button v-if="canWrite" class="btn sm pri" @click="showRel = true">＋ 新建关系</button>
-      <span class="muted small">点节点看详情；双击节点设为中心；可拖动、滚轮缩放</span>
+  <div class="graph-page">
+    <div class="toolbar">
+      <div class="grp">
+        <span class="lbl">中心</span>
+        <div style="width: 200px"><EntityPicker :model-value="center" :world-id="w" placeholder="选择中心人物或设定…" @pick="(h) => setCenter(h.id)" @update:model-value="() => {}" /></div>
+      </div>
+      <div class="grp">
+        <span class="lbl">范围</span>
+        <div class="seg">
+          <button v-for="d in [1, 2, 3]" :key="d" :class="{ on: depth === d }" @click="depth = d">{{ d }} 跳</button>
+          <button :class="{ on: depth === 99 }" title="整个世界的关系，不以某人为中心" @click="depth = 99">全局</button>
+        </div>
+      </div>
+      <div class="grp">
+        <span class="lbl">关系</span>
+        <select v-model="relType" class="input" style="width: 130px"><option value="">全部类型</option><option v-for="r in sch.relTypes" :key="r.name" :value="r.name">{{ r.name }}</option></select>
+      </div>
+      <div class="grp">
+        <span class="lbl">时间</span>
+        <div class="seg">
+          <button :class="{ on: !useSlice }" @click="useSlice = false">全书</button>
+          <button :class="{ on: useSlice }" :disabled="!world.bookId" @click="useSlice = true">按章节</button>
+        </div>
+      </div>
+      <div class="grp" style="margin-left: auto">
+        <button v-if="canWrite" class="btn sm pri" @click="showRel = true">＋ 新建关系</button>
+      </div>
+      <div v-if="useSlice" class="slice">
+        <span class="lbl">第</span>
+        <input v-model.number="ch" type="range" min="1" :max="maxCh" aria-label="章节" />
+        <input v-model.number="ch" type="number" min="1" :max="maxCh" class="input chno" aria-label="章节号" />
+        <span class="lbl">章 / 共 {{ maxCh }} 章 · 只显示这一章时仍成立的关系</span>
+      </div>
     </div>
-    <div class="row" style="margin-bottom: 10px; gap: 8px">
-      <b>最短路径</b> 从「{{ centerName }}」到
-      <div style="width: 200px"><EntityPicker v-model="pathTarget" :world-id="w" placeholder="选择终点" /></div>
-      <button class="btn sm" :disabled="!pathTarget || !center" @click="findPath">查找</button>
-      <span v-if="pathRes && pathRes.found" class="small">共 {{ pathRes.length }} 步：{{ pathText }}</span>
-      <span v-else-if="pathRes" class="small muted">在 3 跳范围内没有找到路径（可以换章节或放宽关系类型）</span>
-    </div>
-    <div v-if="truncated" class="banner">图太大，只显示了一部分节点。缩小范围（减少跳数）、选一种关系类型，或换一个中心再看。</div>
+
+    <div v-if="truncated" class="banner">图太大，只显示了一部分节点。减少跳数、选一种关系类型，或换一个中心再看。</div>
     <div v-if="clustered" class="banner" style="background: var(--infobg); color: var(--info)">世界很大，已按社区聚合成簇；点灰色的簇节点展开它。</div>
     <div v-if="err" class="banner err">{{ err }}</div>
-    <div class="card" style="position: relative; padding: 0; height: calc(100vh - 290px); min-height: 440px; overflow: hidden">
-      <div ref="el" style="width: 100%; height: 100%" />
-      <div v-if="loading" class="muted" style="position: absolute; left: 14px; top: 10px">加载中…</div>
-      <div v-else-if="center && !nodes.length && !err" class="muted" style="position: absolute; left: 40px; top: 60px">没有可显示的节点。</div>
-      <div v-if="!center && !loading" class="placeholder" style="position: absolute; inset: 0">还没有设定。先在设定库里新建人物、地点等。</div>
-      <div class="card" style="position: absolute; right: 12px; top: 12px; width: 260px; padding: 12px; font-size: 13px; max-height: calc(100% - 24px); overflow: auto; box-shadow: var(--shadow)">
+
+    <div class="stage card">
+      <div ref="el" class="canvas" />
+      <div class="hud tl">
+        <template v-if="depth !== 99 && center">
+          <b>{{ centerName }}</b> 的 {{ depth }} 跳关系 · {{ stats.n - 1 }} 个相关设定（直接相关 {{ stats.ring1 }}）· {{ stats.e }} 条关系
+        </template>
+        <template v-else-if="depth === 99">全局总览 · {{ stats.n }} 个设定 · {{ stats.e }} 条关系</template>
+        <span v-if="loading" class="muted"> · 加载中…</span>
+      </div>
+      <div class="hud zoom">
+        <button class="btn sm" title="放大" @click="zoom(1.2)">＋</button>
+        <button class="btn sm" title="缩小" @click="zoom(0.8)">－</button>
+        <button class="btn sm" title="适应窗口" @click="fit">⤢</button>
+      </div>
+      <div v-if="center && !loading && !err && nodes.length <= 1 && depth !== 99" class="empty-tip">
+        <b>{{ centerName }}</b> 在{{ useSlice ? `第 ${ch} 章` : '这本书里' }}还没有关系。
+        <div class="small muted" style="margin-top: 4px">{{ useSlice ? '拖动章节滑块看后面的剧情，或' : '' }}换一个中心，或点"＋ 新建关系"。</div>
+      </div>
+      <div v-if="!center && !loading && depth !== 99" class="empty-tip">在左上角选一个人物作为中心。</div>
+
+      <aside class="panel card">
         <template v-if="sel">
-          <div class="row"><b style="font-size: 15px">{{ sel.entity.name }}</b><span class="tag" :style="{ background: sch.color(sel.entity.type), color: '#fff', margin: 0 }">{{ sel.entity.type }}</span></div>
-          <div class="muted small">{{ sel.entity.summary }}</div>
-          <div v-if="Object.keys(sel.state).length" class="small" style="margin-top: 6px"><div v-for="(v, k) in sel.state" :key="k"><span class="muted">{{ k }}</span> {{ v }}</div></div>
-          <div class="small" style="margin-top: 6px">
-            <div v-for="r in rels" :key="r.id">{{ r.type }} · {{ r.other_name }} <span class="muted">({{ chapText(r.chapters) }})</span></div>
-            <span v-if="!rels.length" class="muted">{{ useSlice ? `第 ${ch} 章时无关系` : '无关系' }}</span>
+          <div class="row" style="justify-content: space-between">
+            <b style="font-size: 16px">{{ sel.entity.name }}</b>
+            <span class="tag" :style="{ background: sch.color(sel.entity.type), color: '#fff', margin: 0 }">{{ sel.entity.type }}</span>
           </div>
-          <div class="row" style="margin-top: 8px">
-            <button class="btn sm pri" @click="setCenter(sel.entity.id)">以它为中心</button>
+          <div v-if="sel.entity.summary" class="muted small summary">{{ sel.entity.summary }}</div>
+          <div v-if="Object.keys(sel.state).length" class="kv small" style="margin-top: 8px; grid-template-columns: 56px 1fr">
+            <template v-for="(v, k) in sel.state" :key="k"><div>{{ k }}</div><div>{{ v }}</div></template>
+          </div>
+          <div class="sec">关系 <span class="muted">{{ rels.length }}</span></div>
+          <div v-for="[t, list] in relGroups" :key="t" class="rgrp">
+            <div class="rt"><span class="dot" :style="{ background: sch.relColor(t) }" /> {{ t }}</div>
+            <button v-for="r in list" :key="r.id" class="rel" :title="`以「${r.other_name}」为中心`" @click="setCenter(r.other_id)">
+              {{ r.direction === 'in' ? '←' : '→' }} {{ r.other_name }} <span class="muted">{{ chapText(r.chapters) }}</span>
+            </button>
+          </div>
+          <div v-if="!rels.length" class="muted small">{{ useSlice ? `第 ${ch} 章时没有关系` : '还没有关系' }}</div>
+          <div class="row" style="margin-top: 10px">
+            <button v-if="sel.entity.id !== center" class="btn sm pri" @click="setCenter(sel.entity.id)">以它为中心</button>
             <button class="btn sm" @click="router.push({ name: 'entity-detail', params: { world: w, id: sel.entity.id } })">打开详情</button>
           </div>
+          <div class="sec">最短关系链</div>
+          <div class="small muted" style="margin-bottom: 6px">从「{{ centerName }}」到：</div>
+          <EntityPicker v-model="pathTarget" :world-id="w" placeholder="选择终点" />
+          <button class="btn sm" style="margin-top: 6px; width: 100%" :disabled="!pathTarget || !center" @click="findPath">查找</button>
+          <div v-if="pathRes && pathRes.found" class="small" style="margin-top: 6px">共 {{ pathRes.length }} 步：{{ pathText }}</div>
+          <div v-else-if="pathRes" class="small muted" style="margin-top: 6px">3 跳内没有找到</div>
         </template>
-        <template v-else><b>点一个节点</b><div class="muted small">这里显示它在当前章节的关系</div></template>
-      </div>
-      <div style="position: absolute; left: 12px; bottom: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; max-width: 70%">
-        <span v-for="g in sch.schemas" :key="g.type_name" style="margin-right: 8px"><span class="dot" :style="{ background: sch.color(g.type_name) }" /> {{ g.type_name }}</span>
-        <span class="muted">虚线 = 双向</span>
+        <template v-else><b>点一个节点</b><div class="muted small">这里显示它的关系。双击节点设为中心；悬停高亮直接关系。</div></template>
+      </aside>
+
+      <div class="legend">
+        <span v-for="t in shownTypes" :key="t"><span class="dot" :style="{ background: sch.color(t) }" /> {{ t }}</span>
+        <span class="muted">实线箭头 = 有方向 · 虚线 = 双向</span>
       </div>
     </div>
     <RelationFormModal v-model:show="showRel" :world-id="w" :src="selId && sel ? { id: sel.entity.id, name: sel.entity.name } : center ? { id: center, name: centerName } : null" :chapter="useSlice ? ch : null" @saved="fetchData" />
   </div>
 </template>
+
+<style scoped>
+.toolbar .slice { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.toolbar .slice input[type='range'] { flex: 1; max-width: 520px; }
+.chno { width: 80px; min-height: 30px; padding: 3px 8px; }
+.stage { position: relative; padding: 0; height: calc(100vh - 220px); min-height: 480px; overflow: hidden; background:
+  radial-gradient(circle at 40% 50%, color-mix(in srgb, var(--brand) 5%, transparent), transparent 60%), var(--panel); }
+.canvas { width: 100%; height: 100%; }
+.hud { position: absolute; font-size: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; backdrop-filter: blur(4px); }
+.hud.tl { left: 12px; top: 12px; }
+.hud.zoom { left: 12px; top: 50px; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+.hud.zoom .btn { width: 28px; padding: 0; }
+.empty-tip { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; box-shadow: var(--shadow); max-width: 360px; }
+.panel { position: absolute; right: 12px; top: 12px; bottom: 56px; width: 280px; padding: 14px; font-size: 13px; overflow: auto; box-shadow: var(--shadow); }
+.summary { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.sec { margin: 14px 0 6px; font-weight: 600; font-size: 12px; color: var(--muted); letter-spacing: .5px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rgrp { margin-bottom: 8px; }
+.rt { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.rel { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; border: 0; background: none; color: var(--text); padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.rel:hover { background: var(--brand2); color: var(--brand); }
+.legend { position: absolute; left: 12px; bottom: 12px; right: 304px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+</style>

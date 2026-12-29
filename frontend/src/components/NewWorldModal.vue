@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NModal, useMessage } from 'naive-ui'
 import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
+import { useSessionStore } from '@/stores/session'
 
 const show = defineModel<boolean>('show', { required: true })
 const world = useWorldStore()
 const ring = useKeyringStore()
+const session = useSessionStore()
 const router = useRouter()
 const msg = useMessage()
-const form = reactive({ name: '', description: '', genre: '修仙', cal: '纪元', epoch: '', book: '', encrypt: true })
+const form = reactive({ name: '', description: '', genre: '修仙', cal: '纪元', epoch: '', book: '', encrypt: false })
+// 默认值跟着用户状态走：有密钥对且已解锁时默认加密；没设口令的用户只能选不加密
+watch(show, (v) => { if (v) form.encrypt = session.hasKeypair && ring.unlocked })
 const err = ref('')
 const busy = ref(false)
 
@@ -18,7 +22,8 @@ async function submit() {
   err.value = ''
   if (!form.name.trim()) return (err.value = '世界名不能为空')
   if (!form.book.trim()) return (err.value = '请填第一本书的书名')
-  if (form.encrypt && ring.locked) return (err.value = '正文加密需要先解锁加密口令')
+  if (form.encrypt && !session.hasKeypair) return (err.value = '加密需要先设置加密口令（个人设置 → 加密）')
+  if (form.encrypt && !ring.unlocked) return (err.value = '正文加密需要先解锁加密口令')
   busy.value = true
   try {
     const w = await world.createWorld({
@@ -57,7 +62,20 @@ async function submit() {
           <label class="field"><span>元年是</span><input v-model="form.epoch" class="input" /></label>
         </div>
         <label class="field"><span>第一本书的书名 *</span><input v-model="form.book" class="input" /></label>
-        <label class="small"><input v-model="form.encrypt" type="checkbox" /> 正文客户端加密（推荐；关掉后云端可以检索正文）</label>
+        <div class="field">
+          <span>正文存储方式（建好后、写下第一章之前还能改）</span>
+          <div class="choice">
+            <button type="button" class="opt" :class="{ on: !form.encrypt }" @click="form.encrypt = false">
+              <b>不加密</b>
+              <small>正文明文存在云端，靠账号权限保护。云端可以检索正文，多人协作更简单。</small>
+            </button>
+            <button type="button" class="opt" :class="{ on: form.encrypt }" :disabled="!session.hasKeypair" @click="form.encrypt = true">
+              <b>客户端加密</b>
+              <small v-if="session.hasKeypair">正文在浏览器里加密，云端只存密文。更安全，但正文检索只能在本地做。</small>
+              <small v-else>需要先在「个人设置 → 加密」里设置加密口令。</small>
+            </button>
+          </div>
+        </div>
         <div class="err-text">{{ err }}</div>
         <div class="row">
           <button class="btn pri" type="submit" :disabled="busy">{{ busy ? '创建中…' : '创建' }}</button>
@@ -67,3 +85,13 @@ async function submit() {
     </div>
   </NModal>
 </template>
+
+<style scoped>
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.opt { text-align: left; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--input-bg); color: var(--text); cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.opt b { display: block; margin-bottom: 2px; }
+.opt small { color: var(--muted); line-height: 1.5; display: block; }
+.opt:hover:not(:disabled) { border-color: var(--brand); }
+.opt.on { border-color: var(--brand); background: var(--brand2); box-shadow: 0 0 0 1px var(--brand) inset; }
+.opt:disabled { opacity: .55; cursor: not-allowed; }
+</style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 个人设置 · 加密（演示页 changeEnc / newRecovery）：改口令只重新包裹私钥；恢复码重生成；更换密钥对（危险）。
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { NModal, useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { buildKeypairUpload, formatFingerprint, newRecoveryWords, type KeypairRecord } from '@/crypto'
@@ -15,6 +16,7 @@ import { errText } from '@/components/fd/C/util'
 
 const ring = useKeyringStore()
 const session = useSessionStore()
+const router = useRouter()
 const msg = useMessage()
 const rec = ref<KeypairRecord | null>(null)
 const loadErr = ref('')
@@ -22,6 +24,7 @@ const uid = () => session.user!.id
 const fp = computed(() => (ring.fingerprint ? formatFingerprint(ring.fingerprint) : rec.value?.fingerprint ? formatFingerprint(rec.value.fingerprint.replace(/\s+/g, '')) : '—'))
 
 onMounted(async () => {
+  if (!session.hasKeypair) return
   try {
     rec.value = await api.get<KeypairRecord>('/me/keypair')
   } catch (e) {
@@ -123,7 +126,12 @@ async function rotate() {
 
 <template>
   <MeFrame>
-    <div v-if="loadErr" class="banner err" role="alert">{{ loadErr }}</div>
+    <div v-if="!session.hasKeypair" class="card">
+      <h3>还没有启用正文加密</h3>
+      <p class="muted small">你选择了暂不启用加密：只能新建、使用不加密的世界。设置加密口令后，就能新建加密世界、被所有者授权读取加密正文。</p>
+      <button class="btn pri" @click="router.push({ name: 'passphrase' })">设置加密口令</button>
+    </div>
+    <div v-else-if="loadErr" class="banner err" role="alert">{{ loadErr }}</div>
     <LoadingSkeleton v-else-if="!rec" />
     <template v-else>
       <div class="card">

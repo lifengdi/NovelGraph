@@ -13,6 +13,7 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref<User | null>(null)
   const hasKeypair = ref(false)
   const totpEnabled = ref(false)
+  const noEncryption = ref(false) // 用户选了"暂不启用加密"（没有密钥对也不再强制设置口令）
 
   function apply(s: SessionInfo) {
     initialized.value = s.initialized
@@ -27,6 +28,16 @@ export const useSessionStore = defineStore('session', () => {
 
   async function load() {
     apply(await api.get<SessionInfo>('/auth/session', { noAuthRedirect: true }))
+    noEncryption.value = false
+    if (authenticated.value && stage.value === 'full' && !hasKeypair.value) {
+      const s = await api.get<{ prefs?: { no_encryption?: boolean } }>('/me/settings', { quiet: true, noAuthRedirect: true }).catch(() => null)
+      noEncryption.value = !!s?.prefs?.no_encryption
+    }
+  }
+  /** 选择暂不启用加密：记进个人偏好，之后可在 个人设置 → 加密 里再设置口令。 */
+  async function optOutEncryption() {
+    await api.put('/me/settings', { prefs: { no_encryption: true } })
+    noEncryption.value = true
   }
 
   async function setup(token: string, username: string, password: string) {
@@ -76,5 +87,5 @@ export const useSessionStore = defineStore('session', () => {
     await useKeyringStore().setKeys(keys, rec)
   }
 
-  return { loaded, initialized, authenticated, stage, user, hasKeypair, totpEnabled, load, setup, login, verifyTotp, logout, unlock, apply }
+  return { loaded, initialized, authenticated, stage, user, hasKeypair, totpEnabled, noEncryption, optOutEncryption, load, setup, login, verifyTotp, logout, unlock, apply }
 })

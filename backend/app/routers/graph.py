@@ -23,7 +23,9 @@ CACHE_TTL = 600.0                 # 10 分钟
 _cache: dict[tuple, tuple[float, Any]] = {}
 
 # 时间切片（3.5）：书内关系 chapters 为空 = 全书有效；全局关系没填世界历时不按年份过滤
-SLICE = """((r.book_id = :book AND (r.chapters IS NULL OR r.chapters @> CAST(:n AS int)))
+# 不给书 = 所有书；不给章 = 全书（不切片）。与 graph_neighbors()（迁移 011）一致。
+SLICE = """((r.book_id IS NOT NULL AND (CAST(:book AS uuid) IS NULL OR r.book_id = CAST(:book AS uuid))
+           AND (CAST(:n AS int) IS NULL OR r.chapters IS NULL OR r.chapters @> CAST(:n AS int)))
          OR (r.book_id IS NULL AND (r.years IS NULL OR CAST(:year AS int) IS NULL OR r.years @> CAST(:year AS int))))"""
 
 

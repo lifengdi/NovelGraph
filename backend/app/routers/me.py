@@ -38,6 +38,7 @@ class Prefs(BaseModel):
     autosave_seconds: int | None = Field(None, ge=30, le=900)
     default_page: str | None = Field(None, max_length=40)
     shortcuts: dict[str, str] | None = None
+    no_encryption: bool | None = None      # 用户选择"暂不启用正文加密"：不设加密口令，只能建不加密的世界
 
 
 class Notify(BaseModel):

@@ -17,6 +17,18 @@ const words = ref<string[]>([])
 const ask = ref<number[]>([])
 const answers = ref<string[]>(['', '', ''])
 const saved = ref(false)
+async function skipEnc() {
+  busy.value = true
+  err.value = ''
+  try {
+    await session.optOutEncryption()
+    emit('done')
+  } catch (e) {
+    err.value = e instanceof Error ? e.message : '保存失败'
+  } finally {
+    busy.value = false
+  }
+}
 
 const strength = computed(() => passphraseCheck(pass.value, [session.user?.username ?? '']))
 const labels = ['很弱', '弱', '一般', '好', '很好']
@@ -63,6 +75,10 @@ async function finish() {
     <label class="field"><span>再输一次</span><input v-model="pass2" class="input" type="password" autocomplete="new-password" /></label>
     <div class="err-text">{{ err }}</div>
     <button class="btn pri" style="width: 100%" type="submit">下一步</button>
+    <div class="skip-enc">
+      <button class="linkbtn" type="button" :disabled="busy" @click="skipEnc">暂不启用加密</button>
+      <div class="small muted">正文以明文存在云端，靠账号权限保护，云端也能检索正文。以后可在「个人设置 → 加密」里再开启。</div>
+    </div>
   </form>
 
   <form v-else @submit.prevent="finish">
@@ -77,3 +93,8 @@ async function finish() {
     <button class="btn" style="width: 100%; margin-top: 6px" type="button" :disabled="busy" @click="step = 'pass'">返回</button>
   </form>
 </template>
+
+<style scoped>
+.skip-enc { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); text-align: center; }
+.skip-enc .small { margin-top: 4px; line-height: 1.5; }
+</style>

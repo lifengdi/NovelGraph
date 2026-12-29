@@ -47,7 +47,12 @@ router.beforeEach(async (to) => {
   // 需要登录（含只过了密码、待两步验证）
   if (!session.authenticated || session.stage !== 'full') return { name: 'login', query: redirect ? { redirect } : {} }
   // 首次登录没有密钥对：引导设置加密口令
-  if (!session.hasKeypair) return to.name === 'passphrase' ? true : { name: 'passphrase', query: redirect ? { redirect } : {} }
+  // 首次登录没有密钥对：引导设置加密口令；用户选了"暂不启用加密"就不再强制（随时可以回来设置）
+  if (!session.hasKeypair) {
+    if (to.name === 'passphrase') return true
+    if (!session.noEncryption) return { name: 'passphrase', query: redirect ? { redirect } : {} }
+    return to.matched.some((r) => r.meta.admin) && !session.user?.is_admin ? { name: 'home' } : true
+  }
   if (to.name === 'passphrase') return { name: 'home' }
   // 没解锁：去解锁页（可选"先不解锁"）
   if (!ring.unlocked && !ring.skipped && !to.meta.noUnlock) return { name: 'unlock', query: redirect ? { redirect } : {} }
