@@ -3,7 +3,20 @@
 # 用法：NG_VERSION=1.1 scripts/upgrade.sh [--pull]    --pull：从镜像仓库拉取而不是本地构建
 set -euo pipefail
 source "$(dirname "$0")/_common.sh"; need_env
-if [ "${1:-}" = "--pull" ]; then "${DC[@]}" pull --ignore-buildable 2>/dev/null || "${DC[@]}" pull; else "${DC[@]}" build; fi
+# 新版 compose 构建要求 buildx >= 0.17；没有或太旧时改用 docker build 逐个构建（效果相同）
+buildx_ok() { local v; v=$(docker buildx version 2>/dev/null | grep -oE 'v?[0-9]+\.[0-9]+' | head -1 | tr -d v) || return 1
+  [ -n "$v" ] && [ "${v%%.*}" -gt 0 -o "${v#*.}" -ge 17 ]; }
+build_images() {
+  if buildx_ok; then "${DC[@]}" build && return; fi
+  echo "（docker buildx 没有或低于 0.17，改用 docker build 构建）"
+  envv() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
+  local ver pip apt npm; ver=${NG_VERSION:-$(envv NG_VERSION)}; ver=${ver:-1.0}
+  pip=$(envv PIP_INDEX_URL); apt=$(envv APT_MIRROR); npm=$(envv NPM_REGISTRY)
+  local b=(docker build); docker buildx version >/dev/null 2>&1 || b=(env DOCKER_BUILDKIT=0 docker build)
+  "${b[@]}" -t "novelgraph/app:$ver" --build-arg "PIP_INDEX_URL=${pip:-https://pypi.org/simple}" --build-arg "APT_MIRROR=$apt" ../backend
+  "${b[@]}" -t "novelgraph/caddy:$ver" -f Dockerfile.caddy --build-arg "RELEASE_VERSION=$ver" --build-arg "NPM_REGISTRY=${npm:-https://registry.npmjs.org}" ../frontend
+}
+if [ "${1:-}" = "--pull" ]; then "${DC[@]}" pull --ignore-buildable 2>/dev/null || "${DC[@]}" pull; else build_images; fi
 if grep -q '@db:5432/' .env; then "${DC[@]}" up -d --wait db; fi
 "${DC[@]}" --profile ops run --rm -T migrate </dev/null
 # app：先起新容器再换，gunicorn 多 worker；网关与 cron 单实例，直接重建
