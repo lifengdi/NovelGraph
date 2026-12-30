@@ -30,7 +30,7 @@ async function search(kw: string) {
   const my = ++seq
   loading.value = true
   try {
-    const r = await api.get<Hit[]>(`/worlds/${props.worldId}/entities`, { query: { q: kw || undefined, type: props.type, limit: 20 }, quiet: true })
+    const r = await api.get<Hit[]>(`/worlds/${props.worldId}/entities`, { query: { q: kw || undefined, type: props.type, limit: 20, fields: 'brief' }, quiet: true })
     if (my === seq) {
       hits.value = r
       act.value = 0

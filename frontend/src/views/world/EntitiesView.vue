@@ -9,6 +9,7 @@ import { useCan } from '@/composables/useCan'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import EntityFormModal, { type EntityRow } from '@/components/entity/EntityFormModal.vue'
+import type { EntityBrief } from '@/api/brief'
 import { useSchemaStore } from '@/components/entity/schemaStore'
 
 const route = useRoute()
@@ -23,7 +24,7 @@ const curType = ref<string>((route.query.type as string) || '')
 const kw = ref((route.query.q as string) || '')
 const tag = ref((route.query.tag as string) || '')
 const onlyBook = ref(false)
-const rows = ref<EntityRow[]>([])
+const rows = ref<EntityBrief[]>([]) // 摘要：没有 profile / secret / attrs，简介最多 120 字；详情页才取全文
 const counts = ref<Record<string, number>>({})
 const loading = ref(true)
 const more = ref(false)
@@ -44,8 +45,8 @@ async function load(append = false) {
   loading.value = !append
   err.value = ''
   try {
-    const r = await api.get<EntityRow[]>(`/worlds/${w.value}/entities`, {
-      query: { type: curType.value || undefined, tag: tag.value || undefined, q: kw.value.trim() || undefined, book: onlyBook.value ? world.bookId : undefined, limit: PAGE, after: append ? rows.value[rows.value.length - 1]?.id : undefined },
+    const r = await api.get<EntityBrief[]>(`/worlds/${w.value}/entities`, {
+      query: { fields: 'brief', type: curType.value || undefined, tag: tag.value || undefined, q: kw.value.trim() || undefined, book: onlyBook.value ? world.bookId : undefined, limit: PAGE, after: append ? rows.value[rows.value.length - 1]?.id : undefined },
     })
     if (my !== seq) return
     rows.value = append ? [...rows.value, ...r] : r
@@ -127,7 +128,7 @@ const typeLabel = computed(() => curType.value || '全部')
             <span class="tag" :style="{ background: sch.color(e.type), color: '#fff', margin: 0 }">{{ e.type }}</span>
           </div>
           <div v-if="e.aliases.length" class="muted small">又名 {{ e.aliases.join('、') }}</div>
-          <div class="muted small" style="margin: 4px 0; min-height: 36px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">{{ e.summary || Object.values(e.attrs).filter((v) => typeof v === 'string')[0] || '（无简介）' }}</div>
+          <div class="muted small" style="margin: 4px 0; min-height: 36px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">{{ e.summary || '（无简介）' }}</div>
           <span v-for="t in e.tags" :key="t" class="tag">{{ t }}</span>
         </div>
       </div>

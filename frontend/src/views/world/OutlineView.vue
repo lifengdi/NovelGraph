@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import USelect from '@/components/ui/USelect.vue'
 // 大纲：总纲 / 卷纲 / 章纲 / 结构树；对照 demo/app8.js drawOutline/editTotal/editVolume/editArc/editChapterOutline/writeCh。
-// 数据：GET /worlds/{w}/outline?book=（书 → 卷 → 分段 → 章，含每卷埋下 / 回收的伏笔）。
+// 数据：GET /worlds/{w}/outline?book=&brief=1（书 → 卷 → 分段 → 章，含每卷埋下 / 回收的伏笔）。
+// 摘要模式：章只有 outline_preview（前 120 字）/ outline_len / hook_preview，分段只有 summary_preview；预览只用来显示，
+// 展开全文时取单章，编辑时（ChapterOutlineModal / 分段编辑）先取全文再改，绝不把预览写回。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
+import { useOutlineExpand } from '@/composables/useOutlineExpand'
+import UPager from '@/components/ui/UPager.vue'
 import { useWorldStore } from '@/stores/world'
 import InlineText from '@/components/ui/InlineText.vue'
 import OutlineEncNotice from '@/components/OutlineEncNotice.vue'
@@ -20,10 +24,13 @@ import ArcFormModal, { type ArcRow } from '@/components/fb/ArcFormModal.vue'
 import { useViewport } from '@/composables/useViewport'
 import { cn, errText, fmtWords, inRange, rangeText } from '@/components/fb/util'
 
-interface ChNode { id: string; no: number; title: string | null; outline: string | null; hook: string | null; word_count: number | null; target_words: number | null; has_body: boolean }
+/** 大纲树里的章节点（摘要模式）：没有 outline / hook 全文 */
+interface ChNode { id: string; no: number; title: string | null; outline_preview: string | null; outline_len: number; hook_preview: string | null; word_count: number | null; target_words: number | null; has_body: boolean }
+/** 分段节点（摘要模式）：summary_preview 最多 120 字 */
+type ArcNode = Omit<ArcRow, 'summary'> & { summary_preview: string | null; chapter_ids: string[] }
 interface FsRef { id: string; title: string; status: string }
 interface VolNode extends Omit<VolumeRow, 'chapters'> {
-  range: (number | null)[]; arcs: (ArcRow & { chapter_ids: string[] })[]; chapters: ChNode[]
+  range: (number | null)[]; arcs: ArcNode[]; chapters: ChNode[]
   foreshadows_planted: FsRef[]; foreshadows_paid: FsRef[]
 }
 interface BookNode extends BookOutline { volumes: VolNode[]; loose_chapters: ChNode[] }
@@ -47,6 +54,7 @@ const loading = ref(true)
 const error = ref('')
 
 async function load() {
+  clearFull() // 重新取树后，缓存的章纲全文可能已过期
   if (!world.bookId) {
     bk.value = null
     loading.value = false
@@ -55,7 +63,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    bk.value = (await api.get<BookNode[]>(`/worlds/${w.value}/outline`, { query: { book: world.bookId } }))[0] ?? null
+    bk.value = (await api.get<BookNode[]>(`/worlds/${w.value}/outline`, { query: { book: world.bookId, brief: 1 } }))[0] ?? null
     if (volSel.value && !bk.value?.volumes.some((v) => v.id === volSel.value)) volSel.value = ''
   } catch (e) {
     error.value = errText(e)
@@ -91,6 +99,15 @@ const chaptersOfVol = (v: VolNode) => {
   return b != null && a != null ? b - a : v.chapters.length
 }
 const chChapters = computed(() => (volSel.value ? (vols.value.find((v) => v.id === volSel.value)?.chapters ?? []) : allChapters.value))
+// 章纲页：数据已在本地（摘要），按 50 条分页渲染，避免一次画几百行；手机用「显示更多」
+const CH_PAGE = 50
+const chPage = ref(1)
+const chShown = computed(() => (isPhone.value ? chChapters.value.slice(0, chPage.value * CH_PAGE) : chChapters.value.slice((chPage.value - 1) * CH_PAGE, chPage.value * CH_PAGE)))
+watch([volSel, tab, isPhone], () => (chPage.value = 1))
+// 章纲预览 → 展开全文（取单章）；分段简介同理
+const { expanded, busy: expBusy, isCut, toggle, outlineOf, hookOf, clear: clearFull } = useOutlineExpand(() => w.value, (m) => msg.error(m))
+const cut = (t: string | null | undefined, n: number) => ((t ?? '').length > n ? (t ?? '').slice(0, n) + '…' : (t ?? ''))
+const arcCut = (a: ArcNode) => (a.summary_preview?.length ?? 0) >= 120
 
 // ---------- 弹窗 ----------
 const canWrite = computed(() => world.canWrite)
@@ -121,11 +138,32 @@ function openVol(v: VolNode | null) {
   editVol.value = v
   showVol.value = true
 }
-function openArc(v: VolNode, a: ArcRow | null) {
+/** 分段编辑：简介预览可能被截断，先取全文再打开编辑（后端没有单个分段的接口，只能取一次完整大纲树并挑出这一段）。 */
+async function openArc(v: VolNode, a: ArcNode | null) {
+  let row: ArcRow | null = null
+  if (a) {
+    const { summary_preview, chapter_ids, ...rest } = a
+    void chapter_ids
+    row = { ...rest, summary: summary_preview }
+    if (arcCut(a)) {
+      arcBusy.value = a.id
+      try {
+        const fullTree = await api.get<BookNode[]>(`/worlds/${w.value}/outline`, { query: { book: world.bookId } })
+        const f = fullTree[0]?.volumes.flatMap((x) => x.arcs).find((x) => x.id === a.id) as unknown as ArcRow | undefined
+        if (!f) return void (msg.warning('分段已不存在，已刷新'), await load())
+        row = { ...rest, summary: f.summary, version: f.version }
+      } catch (e) {
+        return void msg.error('取分段全文失败：' + errText(e))
+      } finally {
+        arcBusy.value = ''
+      }
+    }
+  }
   arcVol.value = v
-  editArc.value = a
+  editArc.value = row
   showArc.value = true
 }
+const arcBusy = ref('')
 function openCh(id: string | null) {
   chId.value = id
   showCh.value = true
@@ -260,7 +298,7 @@ const pct = (v: VolNode) => {
               <b class="small">分段</b>
               <div class="steps">
                 <div v-for="a in v.arcs" :key="a.id" :style="canWrite ? 'cursor:pointer' : ''" @click="canWrite && openArc(v, a)">
-                  <b>{{ rangeText(a.chapters) }}</b> · {{ a.name }}<div v-if="a.summary" class="small muted">{{ a.summary }}</div>
+                  <b>{{ rangeText(a.chapters) }}</b> · {{ a.name }}<span v-if="arcBusy === a.id" class="muted small"> 加载中…</span><div v-if="a.summary_preview" class="small muted">{{ a.summary_preview }}<template v-if="arcCut(a)">…</template></div>
                 </div>
                 <div v-if="!v.arcs.length" class="muted small">（还没有分段）</div>
               </div>
@@ -290,24 +328,29 @@ const pct = (v: VolNode) => {
           <span class="muted small">共 {{ chChapters.length }} 章有章纲或正文</span>
         </div>
         <div v-if="isPhone" class="ol-list">
-          <div v-for="c in chChapters" :key="c.id" class="ol-item">
+          <div v-for="c in chShown" :key="c.id" class="ol-item">
             <div class="ol-top"><span class="muted small">第 {{ c.no }} 章</span><b style="flex: 1; min-width: 0">{{ c.title || '—' }}</b><span class="pill" :class="c.has_body ? 'p-ok' : 'p-warn'">{{ c.has_body ? '已写' : '只有章纲' }}</span></div>
-            <div v-if="c.outline" class="small" style="margin-top: 6px">{{ c.outline }}</div>
-            <div v-if="c.hook" class="small muted" style="margin-top: 4px">钩子：{{ c.hook }}</div>
+            <div v-if="outlineOf(c)" class="small ol-text" :class="{ clamp: !expanded.has(c.id) }">{{ outlineOf(c) }}<template v-if="isCut(c) && !expanded.has(c.id)">…</template></div>
+            <div v-if="hookOf(c)" class="small muted ol-text" :class="{ clamp: !expanded.has(c.id) }">钩子：{{ hookOf(c) }}</div>
+            <button v-if="isCut(c)" class="ol-more" :disabled="expBusy.has(c.id)" @click="toggle(c)">{{ expBusy.has(c.id) ? '加载中…' : expanded.has(c.id) ? '收起' : '展开全文' }}</button>
             <div class="ol-ops"><button v-if="canWrite" class="btn sm" @click="openCh(c.id)">编辑章纲</button><button class="btn sm pri" @click="goWrite(c.id)">去写这一章</button></div>
           </div>
           <div v-if="!chChapters.length" class="muted small">还没有章纲</div>
+          <button v-if="chShown.length < chChapters.length" class="btn" style="min-height: 44px" @click="chPage++">显示更多（{{ chShown.length }} / {{ chChapters.length }}）</button>
         </div>
         <div v-else class="card" style="padding: 0">
           <table>
             <thead><tr><th>章</th><th>章名</th><th>所属</th><th>本章事件</th><th>章末钩子</th><th>状态</th><th /></tr></thead>
             <tbody>
-              <tr v-for="c in chChapters" :key="c.id">
+              <tr v-for="c in chShown" :key="c.id">
                 <td>第 {{ c.no }} 章</td>
                 <td><b>{{ c.title || '—' }}</b></td>
                 <td class="small"><template v-if="volOf(c.no)">第{{ cn(volIdx(volOf(c.no)!)) }}卷<template v-if="arcOf(c.no)"><br />{{ arcOf(c.no)!.name }}</template></template><template v-else>未分卷</template></td>
-                <td class="small">{{ c.outline || '—' }}</td>
-                <td class="small">{{ c.hook || '—' }}</td>
+                <td class="small">
+                  <div class="ol-text" :class="{ clamp: !expanded.has(c.id) }">{{ outlineOf(c) || '—' }}<template v-if="isCut(c) && !expanded.has(c.id)">…</template></div>
+                  <button v-if="isCut(c)" class="ol-more" :disabled="expBusy.has(c.id)" @click="toggle(c)">{{ expBusy.has(c.id) ? '加载中…' : expanded.has(c.id) ? '收起' : '展开全文' }}</button>
+                </td>
+                <td class="small"><div class="ol-text" :class="{ clamp: !expanded.has(c.id) }">{{ hookOf(c) || '—' }}</div></td>
                 <td><span class="pill" :class="c.has_body ? 'p-ok' : 'p-warn'">{{ c.has_body ? '已写' : '只有章纲' }}</span></td>
                 <td><div class="row" style="gap: 6px"><button v-if="canWrite" class="btn sm" @click="openCh(c.id)">编辑</button><button class="btn sm" @click="goWrite(c.id)">去写这一章</button></div></td>
               </tr>
@@ -315,6 +358,7 @@ const pct = (v: VolNode) => {
             </tbody>
           </table>
         </div>
+        <UPager v-if="!isPhone" v-model:page="chPage" :total="chChapters.length" :page-size="CH_PAGE" />
       </template>
 
       <!-- 结构树 -->
@@ -326,20 +370,20 @@ const pct = (v: VolNode) => {
             <details v-for="a in v.arcs" :key="a.id" :open="!isPhone" style="margin-left: 18px">
               <summary>{{ a.name }} <span class="muted">{{ rangeText(a.chapters) }}</span></summary>
               <div v-for="c in v.chapters.filter((x) => a.chapter_ids.includes(x.id))" :key="c.id" style="margin-left: 22px; cursor: pointer" @click="goWrite(c.id)">
-                · 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ (c.outline ?? '').slice(0, 40) }}{{ (c.outline ?? '').length > 40 ? '…' : '' }}</span>
+                · 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ cut(c.outline_preview, 40) }}</span>
               </div>
               <div v-if="!a.chapter_ids.length" style="margin-left: 22px" class="muted">（还没有章节）</div>
             </details>
             <template v-if="v.chapters.some((x) => !v.arcs.some((a) => a.chapter_ids.includes(x.id)))">
               <div class="muted" style="margin-left: 18px">未归入分段</div>
               <div v-for="c in v.chapters.filter((x) => !v.arcs.some((a) => a.chapter_ids.includes(x.id)))" :key="c.id" style="margin-left: 22px; cursor: pointer" @click="goWrite(c.id)">
-                · 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ (c.outline ?? '').slice(0, 40) }}</span>
+                · 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ cut(c.outline_preview, 40) }}</span>
               </div>
             </template>
           </details>
           <details v-if="bk.loose_chapters.length" open style="margin-left: 16px">
             <summary><b>未分卷</b></summary>
-            <div v-for="c in bk.loose_chapters" :key="c.id" style="margin-left: 22px; cursor: pointer" @click="goWrite(c.id)">· 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ (c.outline ?? '').slice(0, 40) }}</span></div>
+            <div v-for="c in bk.loose_chapters" :key="c.id" style="margin-left: 22px; cursor: pointer" @click="goWrite(c.id)">· 第 {{ c.no }} 章 {{ c.title || '' }} <span class="muted">{{ cut(c.outline_preview, 40) }}</span></div>
           </details>
           <div v-if="!vols.length && !bk.loose_chapters.length" class="muted" style="margin-left: 16px">（还没有卷纲和章节）</div>
         </div>
@@ -364,6 +408,12 @@ details > summary { cursor: pointer; }
 .ol-item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .ol-top { display: flex; align-items: center; gap: 8px; }
 .ol-ops { display: flex; gap: 8px; margin-top: 8px; }
+.ol-text { white-space: pre-wrap; word-break: break-word; margin-top: 6px; }
+.ol-text.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+td .ol-text { margin-top: 0; }
+.ol-more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--brand); font: inherit; font-size: 12px; cursor: pointer; }
+.ol-more:disabled { opacity: .6; cursor: default; }
+.ol-more:hover:not(:disabled) { text-decoration: underline; }
 .ol-ops .btn { flex: 1; }
 .ol-caret { margin-left: auto; color: var(--muted); transition: transform .15s; transform: rotate(-90deg); }
 .ol-caret.on { transform: none; }

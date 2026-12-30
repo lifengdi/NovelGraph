@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, ConflictError } from '@/api/client'
 import type { World } from '@/api/types'
+import { anyChapterHasBody } from '@/api/brief'
 import { useWorldStore } from '@/stores/world'
 import { useSessionStore } from '@/stores/session'
 import { useKeyringStore } from '@/stores/keyring'
@@ -47,8 +48,7 @@ async function load() {
   try {
     await loadMembers()
     if (isOwner.value) {
-      const chs = await api.get<{ has_body: boolean }[]>(`/worlds/${id}/chapters`, { query: { limit: 500 }, quiet: true }).catch(() => [])
-      hasBodies.value = chs.some((c) => c.has_body)
+      hasBodies.value = await anyChapterHasBody(id).catch(() => false) // 摘要分页，找到就停
       if (rotation.value) await refreshTodo()
     }
   } finally {

@@ -13,7 +13,8 @@ import ForeshadowDetailModal from '@/components/fb/ForeshadowDetailModal.vue'
 import ForeshadowFormModal from '@/components/fb/ForeshadowFormModal.vue'
 import { useViewport } from '@/composables/useViewport'
 import { errText } from '@/components/fb/util'
-import type { Board, Fs } from '@/components/fb/fsTypes'
+import { fetchAllChaptersBrief } from '@/api/brief'
+import type { Board, Fs, FsBrief } from '@/components/fb/fsTypes'
 
 type Col = 'pending' | 'overdue' | 'paid'
 const route = useRoute()
@@ -23,7 +24,7 @@ const { isPhone } = useViewport()
 const colSel = ref<Col>('pending') // 手机：一次只看一列
 const w = computed(() => route.params.world as string)
 
-const sel = ref('') // '' = 全部书
+const sel = ref(world.bookId ?? '') // '' = 全部书
 const board = ref<Board | null>(null)
 const cur = ref<number | string>('')
 const loading = ref(true)
@@ -37,7 +38,7 @@ const detailId = ref<string | null>(null)
 const showForm = ref(false)
 const editing = ref<Fs | null>(null)
 const dragOver = ref<Col | null>(null)
-let dragged: { f: Fs; from: Col } | null = null
+let dragged: { f: FsBrief; from: Col } | null = null
 
 const cols: { k: Col; name: string }[] = [
   { k: 'pending', name: '待回收' },
@@ -49,7 +50,7 @@ async function load(chapter?: number) {
   loading.value = !board.value
   error.value = ''
   try {
-    const q: Record<string, string | number> = {}
+    const q: Record<string, string | number> = { brief: 1 }
     if (sel.value) q.book = sel.value
     if (chapter) q.chapter = chapter
     board.value = await api.get<Board>(`/worlds/${w.value}/foreshadows/board`, { query: q })
@@ -64,18 +65,25 @@ async function loadAux() {
   const b = sel.value || world.bookId
   if (!b) return
   try {
-    const [vs, cs] = await Promise.all([
-      api.get<{ id: string; chapters: (number | null)[] }[]>(`/worlds/${w.value}/outline/volumes`, { query: { book: b }, quiet: true }),
-      api.get<{ id: string; no: number }[]>(`/worlds/${w.value}/chapters`, { query: { book: b }, quiet: true }),
-    ])
-    volumes.value = vs
-    chapterIds.value = Object.fromEntries(cs.map((c) => [c.no, c.id]))
+    volumes.value = await api.get<{ id: string; chapters: (number | null)[] }[]>(`/worlds/${w.value}/outline/volumes`, { query: { book: b }, quiet: true })
   } catch {
     /* 只影响"第几卷"和"跳到埋设章"，不阻断看板 */
   }
 }
+/** "跳到埋设章"才需要章号 → 章 id：打开详情时才取一次（摘要，按书缓存），看板本身不拉章节。 */
+let idsFor = ''
+async function ensureChapterIds() {
+  const b = sel.value || world.bookId
+  if (!b || idsFor === w.value + b) return
+  try {
+    const cs = await fetchAllChaptersBrief(w.value, b)
+    chapterIds.value = Object.fromEntries(cs.map((c) => [c.no, c.id]))
+    idsFor = w.value + b
+  } catch {
+    /* 只影响"跳到埋设章" */
+  }
+}
 onMounted(async () => {
-  sel.value = world.bookId ?? ''
   await load()
   void loadAux()
   const o = route.query.open
@@ -94,6 +102,7 @@ const currentNo = computed(() => board.value?.current_chapter ?? 0)
 function openDetail(id: string) {
   detailId.value = id
   showDetail.value = true
+  void ensureChapterIds()
 }
 function newFs() {
   editing.value = null
@@ -111,7 +120,7 @@ async function afterConflict() {
 const reload = () => load(Number(cur.value) || undefined)
 
 // ---- 拖动 ----
-function dragStart(e: DragEvent, f: Fs, from: Col) {
+function dragStart(e: DragEvent, f: FsBrief, from: Col) {
   dragged = { f, from }
   e.dataTransfer?.setData('text/plain', f.id)
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
@@ -123,7 +132,7 @@ async function drop(to: Col) {
   await move(d, to)
 }
 /** 拖动和手机上的按钮共用：把伏笔移到另一列 */
-async function move(d: { f: Fs; from: Col } | null, to: Col) {
+async function move(d: { f: FsBrief; from: Col } | null, to: Col) {
   if (!d || d.from === to) return
   if (!world.canWrite) return msg.warning('只读角色不能修改伏笔')
   if (to === 'overdue') return msg.warning('超期状态由章节自动判断，不能手动放入；延后计划回收章即可脱离超期')
@@ -138,7 +147,7 @@ async function move(d: { f: Fs; from: Col } | null, to: Col) {
   }
   await reload()
 }
-const overBy = (f: Fs) => (f.due_chapter != null ? currentNo.value - f.due_chapter : 0)
+const overBy = (f: FsBrief) => (f.due_chapter != null ? currentNo.value - f.due_chapter : 0)
 const total = computed(() => (board.value ? board.value.pending.length + board.value.overdue.length + board.value.paid.length + board.value.dropped.length : 0))
 const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' ? 'p-warn' : 'p-info')
 </script>
@@ -172,6 +181,7 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
           <div v-for="f in board[c.k]" :key="f.id" class="kc" :class="{ over: c.k === 'overdue' }" :draggable="world.canWrite" tabindex="0" @dragstart="dragStart($event, f, c.k)" @click="openDetail(f.id)" @keyup.enter="openDetail(f.id)">
             <div class="row" style="gap: 4px; flex-wrap: nowrap"><b style="flex: 1">{{ f.title }}</b><span v-if="f.importance && f.importance !== '一般'" class="pill" :class="impTag(f.importance)">{{ f.importance }}</span></div>
             <div class="muted small">埋：第 {{ f.plant_chapter ?? '—' }} 章 → 计划回收：第 {{ f.due_chapter ?? '—' }} 章</div>
+            <div v-if="f.description_preview" class="small kc-desc">{{ f.description_preview }}</div>
             <div v-if="c.k === 'overdue'" class="small" style="color: var(--err)">已超期 {{ overBy(f) }} 章</div>
             <div v-if="f.category || f.entities.length" style="margin-top: 4px">
               <span v-if="f.category" class="tag">{{ f.category }}</span><span v-for="e in f.entities.slice(0, 3)" :key="e.id" class="tag">{{ e.name }}</span>
@@ -211,6 +221,7 @@ const impTag = (i: string | null) => (i === '核心' ? 'p-err' : i === '重要' 
 @media (max-width: 1199px) { .kanban { grid-template-columns: repeat(3, minmax(240px, 1fr)); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; } .col { scroll-snap-align: start; } }
 .fs-dropped { width: 260px; }
 .fs-ops { margin-top: 8px; }
+.kc-desc { margin-top: 4px; color: var(--text); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (max-width: 767px) {
   .kanban { display: block; overflow: visible; }
   .col { min-height: 0; padding: 8px; }

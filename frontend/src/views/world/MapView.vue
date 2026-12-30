@@ -8,6 +8,7 @@ import { useMessage } from 'naive-ui'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, ConflictError } from '@/api/client'
+import { lastChapterNo } from '@/api/brief'
 import { useWorldStore } from '@/stores/world'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -82,8 +83,8 @@ async function loadEnts() {
 async function loadMaxChapter() {
   if (!world.bookId) return
   try {
-    const cs = await api.get<{ no: number }[]>(`/worlds/${wid.value}/chapters`, { query: { book: world.bookId, limit: 500 }, quiet: true })
-    maxCh.value = Math.max(maxCh.value, ...cs.map((c) => c.no), 1)
+    const n = await lastChapterNo(wid.value, world.bookId)
+    maxCh.value = Math.max(maxCh.value, n ?? 0, 1)
   } catch {
     /* 没有章节接口时用路线里的最大章节 */
   }

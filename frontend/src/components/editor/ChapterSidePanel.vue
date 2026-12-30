@@ -9,10 +9,18 @@ import EntityPicker from '@/components/EntityPicker.vue'
 import { openSummary, b64d } from '@/crypto'
 import type { Dek } from '@/crypto'
 import type { Chapter } from './chapterIo'
+import type { ChapterBrief } from '@/api/brief'
+import { useOutlineExpand } from '@/composables/useOutlineExpand'
 
-interface Vol { id: string; seq: number; name: string; range: [number, number | null]; map_note: string | null; realm_note: string | null; enemy_note: string | null; goal: string | null; hook: string | null; version: number; arcs: { id: string; name: string; chapters: [number, number | null]; summary: string | null }[] }
+// 侧栏只要：本书总纲（GET /books/{id}）、卷（GET /outline/volumes，没有章节点）、分段名与范围（摘要大纲，缓存）、伏笔摘要。不拉全书章纲 / 伏笔说明全文。
+interface Arc { id: string; name: string; chapters: [number, number | null] }
+interface Vol { id: string; seq: number; name: string; range: [number, number | null]; map_note: string | null; realm_note: string | null; enemy_note: string | null; goal: string | null; hook: string | null; version: number; arcs: Arc[] }
+interface VolRaw extends Omit<Vol, 'range' | 'arcs'> { chapters: [number, number | null] }
 interface BookO { id: string; name: string; core: string | null; theme: string | null; main_line: string | null; sub_lines: { name: string; text: string }[]; writing_rules: string[]; version: number; volumes: Vol[] }
-interface Fs { id: string; title: string; status: string; importance: string | null; plant_chapter: number | null; due_chapter: number | null; plant_note: string | null; payoff_note: string | null; version: number; steps: { id: string; chapter_no: number; kind: string; note: string | null }[] }
+/** 伏笔摘要：没有 plant_note / payoff_note 全文（要看回收方案时再取单条） */
+interface Fs { id: string; title: string; status: string; importance: string | null; plant_chapter: number | null; due_chapter: number | null; version: number; steps: { id: string; chapter_no: number; kind: string; note: string | null }[] }
+// 分段名称与范围：后端没有单独的分段列表接口，只能从摘要大纲里取；打开「本卷」页签时才取一次，按书缓存 2 分钟（「本章」页签的分段名在取过之后才显示）
+const arcCache = new Map<string, { at: number; arcs: Record<string, Arc[]> }>()
 interface EvRow { id: string; title: string; summary: string | null; roles: { entity_id: string; name: string; role: string }[] }
 interface Detail { entity: { id: string; name: string; type: string; summary: string | null; secret?: string | null }; state: Record<string, unknown>; relations: { id: string; type: string; direction: string; other_name: string }[]; appearances: unknown[] }
 
@@ -27,6 +35,7 @@ const props = defineProps<{
   dekOf: (kv: number) => Dek | undefined
   worldKv: number
   tick: number // 外部通知刷新（保存后）
+  siblings: ChapterBrief[] // 本书章节摘要（编辑器已取好），用来找上一章 / 下一章
 }>()
 const emit = defineEmits<{ meta: [Chapter]; 'open-entity': [string]; 'appearance-changed': [] }>()
 const msg = useMessage()
@@ -52,16 +61,34 @@ const fsRole = (f: Fs): [string, string] => {
 async function loadAll() {
   loadErr.value = ''
   try {
-    const [o, ev, fs] = await Promise.all([
-      api.get<BookO[]>(`/worlds/${props.worldId}/outline`, { query: { book: props.ch.book_id }, quiet: true }),
+    const [b, vs, ev, fs] = await Promise.all([
+      api.get<Omit<BookO, 'volumes'>>(`/worlds/${props.worldId}/books/${props.ch.book_id}`, { quiet: true }),
+      api.get<VolRaw[]>(`/worlds/${props.worldId}/outline/volumes`, { query: { book: props.ch.book_id }, quiet: true }),
       api.get<EvRow[]>(`/worlds/${props.worldId}/events`, { query: { chapter: props.ch.id }, quiet: true }),
-      api.get<Fs[]>(`/worlds/${props.worldId}/foreshadows`, { query: { book: props.ch.book_id }, quiet: true }),
+      api.get<Fs[]>(`/worlds/${props.worldId}/foreshadows`, { query: { book: props.ch.book_id, brief: 1 }, quiet: true }),
     ])
-    book.value = o[0] ?? null
+    const cached = arcCache.get(props.ch.book_id)?.arcs ?? {}
+    book.value = { ...b, volumes: vs.map(({ chapters, ...v }) => ({ ...v, range: chapters, arcs: cached[v.id] ?? [] })) }
     events.value = ev
     fss.value = fs
+    if (tab.value === '本卷') void loadArcs()
   } catch (e) {
     loadErr.value = (e as Error).message
+  }
+}
+watch(() => tab.value, (t) => t === '本卷' && void loadArcs())
+/** 分段名称：摘要大纲里带着整本书的章节点（约 300KB），所以只在打开「本卷」页签时才取，且按书缓存。 */
+async function loadArcs() {
+  const bid = props.ch.book_id
+  const hit = arcCache.get(bid)
+  if (hit && Date.now() - hit.at < 120000) return
+  try {
+    const o = await api.get<{ volumes: { id: string; arcs: { id: string; name: string; chapters: [number, number | null] }[] }[] }[]>(`/worlds/${props.worldId}/outline`, { query: { book: bid, brief: 1 }, quiet: true })
+    const arcs = Object.fromEntries((o[0]?.volumes ?? []).map((v) => [v.id, v.arcs.map((a) => ({ id: a.id, name: a.name, chapters: a.chapters }))]))
+    arcCache.set(bid, { at: Date.now(), arcs })
+    if (book.value && book.value.id === bid) book.value = { ...book.value, volumes: book.value.volumes.map((v) => ({ ...v, arcs: arcs[v.id] ?? [] })) }
+  } catch {
+    /* 分段只用于显示名称，取不到不影响编辑 */
   }
 }
 watch(() => [props.ch.id, props.tick], loadAll, { immediate: true })
@@ -129,15 +156,23 @@ async function saveVol() {
     busy.value = false
   }
 }
-const neighbors = ref<{ prev: Chapter | null; next: Chapter | null }>({ prev: null, next: null })
-watch(() => [props.ch.id, props.tick], async () => {
+// 上一章 / 下一章的章纲：用编辑器已有的章节摘要（预览 120 字），要看全文点「展开」再取单章
+const neighbors = computed(() => {
+  const l = props.siblings
+  return { prev: [...l].reverse().find((c) => c.no < props.ch.no) ?? null, next: l.find((c) => c.no > props.ch.no) ?? null }
+})
+const { expanded: nbOpen, busy: nbBusy, isCut: nbCut, toggle: nbToggle, outlineOf: nbOutline, clear: nbClear } = useOutlineExpand(() => props.worldId, (m) => msg.error(m))
+watch(() => props.tick, nbClear)
+// 伏笔「回收方案」：摘要里没有，点开才取单条
+const payoff = ref<Record<string, string | null>>({})
+async function showPayoff(f: Fs) {
+  if (f.id in payoff.value) return void delete payoff.value[f.id]
   try {
-    const list = await api.get<Chapter[]>(`/worlds/${props.worldId}/chapters`, { query: { book: props.ch.book_id }, quiet: true })
-    neighbors.value = { prev: [...list].reverse().find((c) => c.no < props.ch.no) ?? null, next: list.find((c) => c.no > props.ch.no) ?? null }
-  } catch {
-    neighbors.value = { prev: null, next: null }
+    payoff.value = { ...payoff.value, [f.id]: (await api.get<{ payoff_note: string | null }>(`/worlds/${props.worldId}/foreshadows/${f.id}`, { quiet: true })).payoff_note ?? '（没有写回收方案）' }
+  } catch (e) {
+    fail(e)
   }
-}, { immediate: true })
+}
 
 // ---- 总纲 ----
 const f3 = reactive({ core: '', theme: '', main_line: '', sub: '', rules: '' })
@@ -303,8 +338,8 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
         <div v-for="a in vol.arcs" :key="a.id" class="small" :style="a.chapters[0] <= ch.no && (a.chapters[1] == null || ch.no < a.chapters[1]) ? 'font-weight:700;color:var(--brand)' : ''">第 {{ a.chapters[0] }}–{{ a.chapters[1] == null ? '…' : a.chapters[1] - 1 }} 章 · {{ a.name }}<span v-if="a.chapters[0] <= ch.no && (a.chapters[1] == null || ch.no < a.chapters[1])"> ← 当前</span></div>
         <div v-if="!vol.arcs.length" class="muted small">还没有分段</div>
         <div v-if="vol.range[1] != null" class="small muted" style="margin-top: 4px">本卷进度：{{ Math.round(((ch.no - vol.range[0] + 1) / (vol.range[1] - vol.range[0])) * 100) }}%</div>
-        <template v-if="neighbors.prev"><h3 style="margin-top: 10px">上一章纲（第 {{ neighbors.prev.no }} 章）</h3><p class="small">{{ neighbors.prev.outline || '—' }}</p></template>
-        <template v-if="neighbors.next"><h3>下一章纲（第 {{ neighbors.next.no }} 章）</h3><p class="small">{{ neighbors.next.outline || '—' }}</p></template>
+        <template v-if="neighbors.prev"><h3 style="margin-top: 10px">上一章纲（第 {{ neighbors.prev.no }} 章）</h3><p class="small" style="white-space: pre-wrap">{{ nbOutline(neighbors.prev) || '—' }}<template v-if="nbCut(neighbors.prev) && !nbOpen.has(neighbors.prev.id)">…</template> <a v-if="nbCut(neighbors.prev)" href="#" @click.prevent="nbToggle(neighbors.prev)">{{ nbBusy.has(neighbors.prev.id) ? '加载中…' : nbOpen.has(neighbors.prev.id) ? '收起' : '展开全文' }}</a></p></template>
+        <template v-if="neighbors.next"><h3>下一章纲（第 {{ neighbors.next.no }} 章）</h3><p class="small" style="white-space: pre-wrap">{{ nbOutline(neighbors.next) || '—' }}<template v-if="nbCut(neighbors.next) && !nbOpen.has(neighbors.next.id)">…</template> <a v-if="nbCut(neighbors.next)" href="#" @click.prevent="nbToggle(neighbors.next)">{{ nbBusy.has(neighbors.next.id) ? '加载中…' : nbOpen.has(neighbors.next.id) ? '收起' : '展开全文' }}</a></p></template>
         <div v-if="canWrite" class="row" style="margin-top: 10px"><button class="btn sm" @click="editVol">编辑本卷</button></div>
       </template>
       <form v-else @submit.prevent="saveVol">
@@ -380,7 +415,8 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
       <div v-for="f in fsOpen" :key="f.id" class="sug">
         <b>{{ f.title }}</b> <span v-if="f.importance" class="tag">{{ f.importance }}</span>
         <div class="small muted">埋于第 {{ f.plant_chapter ?? '?' }} 章 · 计划第 {{ f.due_chapter ?? '?' }} 章回收<template v-if="f.due_chapter != null"> · <span class="pill" :class="f.due_chapter - ch.no < 0 ? 'p-err' : f.due_chapter - ch.no <= 20 ? 'p-warn' : 'p-info'">{{ f.due_chapter - ch.no < 0 ? `超期 ${ch.no - f.due_chapter} 章` : `还剩 ${f.due_chapter - ch.no} 章` }}</span></template></div>
-        <div v-if="f.payoff_note" class="small">回收：{{ f.payoff_note }}</div>
+        <div v-if="f.id in payoff" class="small">回收：{{ payoff[f.id] }}</div>
+        <a href="#" class="small" @click.prevent="showPayoff(f)">{{ f.id in payoff ? '收起回收方案' : '看回收方案' }}</a>
         <div v-if="canWrite" class="row" style="margin-top: 4px"><button class="btn sm" @click="addStep(f, 'reinforce')">本章强化</button><button class="btn sm" @click="addStep(f, 'payoff')">本章回收</button><button class="btn sm" @click="setFs(f, 'paid')">标记已回收</button></div>
       </div>
       <span v-if="!fsOpen.length" class="muted small">无</span>

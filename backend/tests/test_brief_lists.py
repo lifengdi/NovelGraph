@@ -27,6 +27,10 @@ async def test_brief_and_paged_lists(admin):
     assert "outline" not in it and "hook" not in it and "body_plain" not in it
     assert len(it["outline_preview"]) == 120 and it["outline_len"] == len(LONG) and it["has_body"] is False
 
+    # 名单模式：只有章号标题
+    mn = (await u.get(f"/worlds/{w}/chapters", params={"book": b, "fields": "min"})).json()
+    assert len(mn) == 7 and set(mn[0]) == {"id", "book_id", "volume", "no", "title", "word_count", "version", "has_body"}
+
     # 按标题或章号筛选
     q = (await u.get(f"/worlds/{w}/chapters", params={"book": b, "fields": "brief", "paged": 1, "q": "5"})).json()
     assert q["total"] == 1 and q["items"][0]["no"] == 5

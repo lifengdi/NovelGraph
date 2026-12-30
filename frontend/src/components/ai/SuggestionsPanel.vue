@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
+import { fetchAllChaptersBrief, type ChapterBrief } from '@/api/brief'
 import { aad, b64d, openText, openChapterBody, splitParagraphs } from '@/crypto'
 import { useKeyringStore } from '@/stores/keyring'
 import { useWorldStore } from '@/stores/world'
@@ -30,7 +31,7 @@ const KIND: Record<string, string> = {
 const STATUS: Record<string, string> = { pending: '待审核', accepted: '已采纳', rejected: '已拒绝', stale: '已过期' }
 
 const items = ref<Sug[]>([])
-const chapters = ref<Chap[]>([])
+const chapters = ref<ChapterBrief[]>([]) // 摘要：下拉和章号只要 no / title
 const chMap = computed(() => new Map(chapters.value.map((c) => [c.id, c])))
 const names = reactive<Record<string, string>>({})
 const plain = reactive<Record<number, string>>({})      // 解密后的摘要 / 警告说明
@@ -53,7 +54,7 @@ async function load() {
   try {
     const [s, c] = await Promise.all([
       api.get<Sug[]>(`/worlds/${props.worldId}/ai/suggestions`, { query: { status: status.value || undefined, kind: kind.value || undefined, chapter: chapter.value || undefined, limit: 500 } }),
-      chapters.value.length ? Promise.resolve(chapters.value) : api.get<Chap[]>(`/worlds/${props.worldId}/chapters`, { query: { limit: 500 }, quiet: true }).catch(() => [] as Chap[]),
+      chapters.value.length ? Promise.resolve(chapters.value) : fetchAllChaptersBrief(props.worldId).catch(() => [] as ChapterBrief[]),
     ])
     chapters.value = c
     // 低置信度排后面，高风险排前面

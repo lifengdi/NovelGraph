@@ -12,6 +12,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Markdown } from 'tiptap-markdown'
 import { api } from '@/api/client'
+import { fetchAllChaptersBrief, fetchAllEntitiesBrief, type ChapterBrief } from '@/api/brief'
 import { useWorldStore } from '@/stores/world'
 import { useKeyringStore } from '@/stores/keyring'
 import { useUiStore } from '@/stores/ui'
@@ -44,7 +45,7 @@ const dekOf = (kv: number): Dek | undefined => ring.getDek(wid.value, kv)
 const dekSave = computed(() => (ring.version, dekOf(kvSave.value)))
 
 const ch = ref<Chapter | null>(null)
-const chapters = ref<Chapter[]>([])
+const chapters = ref<ChapterBrief[]>([]) // 摘要：下拉只要章号 / 标题 / 字数；上一章 / 下一章纲给侧栏用预览
 const loading = ref(true)
 const loadErr = ref('')
 const noKey = ref('')
@@ -68,13 +69,8 @@ const nameToId = computed(() => new Map([...idName.value].map(([id, n]) => [n, i
 async function loadNames() {
   const got = new Map<string, string>()
   const types = new Map<string, string>()
-  let after: string | undefined
-  for (let i = 0; i < 6; i++) {
-    const page = await api.get<{ id: string; name: string; type: string }[]>(`/worlds/${wid.value}/entities`, { query: { limit: 500, after }, quiet: true })
-    page.forEach((e) => (got.set(e.id, e.name), types.set(e.id, e.type)))
-    if (page.length < 500) break
-    after = page[page.length - 1].id
-  }
+  // 只要名字和类型：摘要模式（不含档案 / 隐藏设定 / 属性），每页 500，最多 6 页
+  ;(await fetchAllEntitiesBrief(wid.value, {}, 6)).forEach((e) => (got.set(e.id, e.name), types.set(e.id, e.type)))
   idName.value = got
   entType.value = types
 }
@@ -137,10 +133,13 @@ async function load() {
   dirty.value = false
   try {
     if (!world.current || world.current.id !== wid.value) await world.enter(wid.value)
-    const [row, list] = await Promise.all([fetchChapter(wid.value, cid.value), api.get<Chapter[]>(`/worlds/${wid.value}/chapters`, { query: { book: undefined }, quiet: true }).catch(() => [] as Chapter[]), loadNames()])
+    const [row] = await Promise.all([fetchChapter(wid.value, cid.value), loadNames()])
     if (my !== loadSeq) return
     ch.value = row
-    chapters.value = list.filter((c) => c.book_id === row.book_id)
+    // 章节下拉：只取这本书的摘要（先前是整世界全量，含每章章纲）；后台取，不阻塞编辑
+    // 先放当前章，下拉马上有内容；整本书的名单到了再替换
+    if (!chapters.value.some((c) => c.id === row.id && c.book_id === row.book_id)) chapters.value = [row as unknown as ChapterBrief]
+    void fetchAllChaptersBrief(wid.value, row.book_id).then((l) => { if (my === loadSeq && l.length) chapters.value = l }).catch(() => undefined)
     let md = ''
     try {
       md = await readBody(row, encrypted.value, dekOf)
@@ -533,12 +532,12 @@ void words
       </div>
 
       <div v-if="!isCompact" class="card ed-side">
-        <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" @meta="onMeta" @open-entity="openEntity" />
+        <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" :siblings="chapters" @meta="onMeta" @open-entity="openEntity" />
       </div>
     </div>
 
     <UDrawer v-if="isCompact && ch" v-model:show="sideShow" :title="`第 ${ch.no} 章 · 章节资料`" :width="460">
-      <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" @meta="onMeta" @open-entity="(id: string) => { sideShow = false; openEntity(id) }" />
+      <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" :siblings="chapters" @meta="onMeta" @open-entity="(id: string) => { sideShow = false; openEntity(id) }" />
     </UDrawer>
     <MergeView v-model:show="mergeShow" v-bind="merge" @choose="onMergeChoose" />
     <RevisionsPanel v-if="ch" v-model:show="revShow" :world-id="wid" :ch="ch" :current="getMd()" :dek-of="dekOf" :can-write="world.canWrite && !readonly" @restore="onRestore" />

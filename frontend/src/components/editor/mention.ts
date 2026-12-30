@@ -31,7 +31,7 @@ export function makeMention(worldId: () => string) {
       items: async ({ query }: { query: string }) => {
         const q = query.trim()
         try {
-          return await api.get<EntHit[]>(`/worlds/${worldId()}/entities`, { query: { q: q || undefined, limit: 8 }, quiet: true })
+          return await api.get<EntHit[]>(`/worlds/${worldId()}/entities`, { query: { q: q || undefined, limit: 8, fields: 'brief' }, quiet: true })
         } catch {
           return []
         }

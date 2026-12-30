@@ -27,7 +27,6 @@ export interface Chapter {
   book_id: string
   no: number
   title: string | null
-  world_year: number | null
 }
 
 // 演示页的类型配色，schema 没给 display.color 时用

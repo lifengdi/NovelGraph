@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
+import { lastChapterNo } from '@/api/brief'
 import { aad, b64d, b64e, openText, sealText } from '@/crypto'
 import { useKeyringStore } from '@/stores/keyring'
 import { useSessionStore } from '@/stores/session'
@@ -41,8 +42,8 @@ onMounted(async () => {
   scope.value = props.settings.ai?.ask_scope === 'world' ? 'world' : 'book'
   guard.value = props.settings.ai?.spoiler_guard !== false
   if (world.bookId) {
-    const cs = await api.get<{ no: number }[]>(`/worlds/${props.worldId}/chapters`, { query: { book: world.bookId, limit: 500 }, quiet: true }).catch(() => [])
-    maxCh.value = cs.length ? Math.max(...cs.map((c) => c.no)) : null
+    // 只要最大章号：摘要分页取 1 条总数，再取最后一条
+    maxCh.value = await lastChapterNo(props.worldId, world.bookId).catch(() => null)
   }
   await loadHistory()
 })

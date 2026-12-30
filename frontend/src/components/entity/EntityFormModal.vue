@@ -66,7 +66,7 @@ async function submit() {
   try {
     // 小说里允许同名：提示一次，确认后再保存（演示页同样）
     if (dupAsk.value !== name && (!props.entity || props.entity.name !== name)) {
-      const same = (await api.get<EntityRow[]>(`/worlds/${props.worldId}/entities`, { query: { q: name, limit: 20 }, quiet: true })).filter((x) => x.name === name && x.id !== props.entity?.id)
+      const same = (await api.get<EntityRow[]>(`/worlds/${props.worldId}/entities`, { query: { q: name, limit: 20, fields: 'brief' }, quiet: true })).filter((x) => x.name === name && x.id !== props.entity?.id)
       if (same.length) {
         dupAsk.value = name
         err.value = `已有同名${[...new Set(same.map((x) => x.type))].join('、')}「${name}」。小说里允许同名；确认是另一个人/物，再点一次保存。`

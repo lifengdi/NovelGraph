@@ -34,6 +34,8 @@ PREVIEW = 120
 SEL_BRIEF = ("id, world_id, book_id, volume, no, title, pov_entity, target_words, word_count, key_version, version, updated_at, "
              f"left(outline, {PREVIEW}) AS outline_preview, char_length(outline) AS outline_len, "
              f"left(hook, {PREVIEW}) AS hook_preview")
+# 名单模式（fields=min）：下拉、章号范围这类只要章号标题的地方，连预览也不带
+SEL_MIN = "id, book_id, volume, no, title, word_count, version"
 CHAPTER = crud.Resource("chapter", META, read_cols=COLS, label="章节", casts={"requirements": "text[]"})
 
 
@@ -109,7 +111,7 @@ async def _check_book(c: AsyncConnection, w: uuid.UUID, book_id: uuid.UUID) -> N
 # ---------------- 列表与读取 ----------------
 @router.get("/worlds/{w}/chapters")
 async def list_chapters(w: uuid.UUID, book: uuid.UUID | None = None, volume: int | None = None, limit: int = Query(500, ge=1, le=500),
-                        offset: int = Query(0, ge=0), fields: str = Query("full", pattern="^(full|brief)$"),
+                        offset: int = Query(0, ge=0), fields: str = Query("full", pattern="^(full|brief|min)$"),
                         q: str | None = None, paged: bool = False, c: AsyncConnection = Depends(conn)):
     """不含正文（正文很大，单独 GET /chapters/{id}）。
     fields=brief：只返回短字段和章纲/钩子预览；paged=1：返回 {items, total, limit, offset}，供分页；q：按标题或章号筛选。"""
@@ -126,7 +128,7 @@ async def list_chapters(w: uuid.UUID, book: uuid.UUID | None = None, volume: int
         p["like"] = f"%{crud.like_escape(q.strip())}%"
         p["qn"] = q.strip()
     cond = " AND ".join(where)
-    sel = SEL_BRIEF if fields == "brief" else SEL
+    sel = {"brief": SEL_BRIEF, "min": SEL_MIN}.get(fields, SEL)
     rs = await db.rows(c, f"SELECT {sel}, {HAS_BODY} FROM chapter WHERE {cond} ORDER BY book_id, no LIMIT :lim OFFSET :off", **p)
     items = [crud.norm(r) for r in rs]
     if not paged:

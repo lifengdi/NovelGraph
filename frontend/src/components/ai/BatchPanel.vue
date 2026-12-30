@@ -4,12 +4,13 @@ import USelect from '@/components/ui/USelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
+import { fetchAllChaptersBrief, fetchAllEntitiesBrief } from '@/api/brief'
 import { useWorldStore } from '@/stores/world'
 import { useCan } from '@/composables/useCan'
 import TaskQueue from '@/components/aiset/TaskQueue.vue'
 import { TASK_KINDS, TASK_NAME, TASK_NEEDS } from '@/components/aiset/tasks'
 
-interface Ch { id: string; no: number; title: string; book_id: string; word_count: number }
+interface Ch { id: string; no: number; title: string | null; book_id: string; word_count: number | null }
 interface En { id: string; name: string; type: string }
 
 const props = defineProps<{ worldId: string }>()
@@ -38,8 +39,8 @@ const DESC: Record<string, string> = {
 }
 onMounted(async () => {
   const [c, e] = await Promise.all([
-    api.get<Ch[]>(`/worlds/${props.worldId}/chapters`, { query: { book: world.bookId ?? undefined, limit: 500 }, quiet: true }).catch(() => [] as Ch[]),
-    api.get<En[]>(`/worlds/${props.worldId}/entities`, { query: { limit: 500 }, quiet: true }).catch(() => [] as En[]),
+    fetchAllChaptersBrief(props.worldId, world.bookId).catch(() => [] as Ch[]),
+    fetchAllEntitiesBrief(props.worldId).catch(() => [] as En[]),
   ])
   chapters.value = c.sort((a, b) => a.no - b.no)
   entities.value = e
