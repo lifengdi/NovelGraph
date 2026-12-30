@@ -252,7 +252,7 @@ const lockIcon = computed(() => (noKey.value || !ring.unlocked ? 'lock' : 'unloc
         <USelect v-if="inWorld" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
         <span class="lock" :class="{ off: !ring.unlocked && !noKey, nokey: noKey }" :title="lockTitle" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="lockIcon" :size="13" />{{ lockText }}</span>
       </div>
-      <nav class="nav" aria-label="主导航">
+      <nav class="nav" :class="{ 'has-pending': !!pendingNav }" aria-label="主导航">
         <template v-if="inWorld">
           <RouterLink v-for="n in NAV" :key="n.name" :to="{ name: n.name, params: { world: worldId } }" :class="{ on: pendingNav ? pendingNav === n.name : route.name === n.name || (n.name === 'settings-basic' && String(route.name).startsWith('settings-')), pending: pendingNav === n.name }" @click="markNav(n.name)">
             <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span><span v-if="pendingNav === n.name" class="nav-spin" aria-hidden="true" /><span class="tip">{{ n.label }}</span>
