@@ -13,6 +13,8 @@ const pass = ref('')
 const err = ref('')
 const busy = ref(false)
 const target = () => String(route.query.redirect || '/')
+// 没设过加密口令就没有可解锁的内容：直接去「个人设置 → 加密」
+if (!session.hasKeypair) void router.replace({ name: 'me-encryption' })
 
 async function unlock() {
   err.value = ''

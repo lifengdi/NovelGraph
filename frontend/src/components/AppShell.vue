@@ -142,7 +142,13 @@ function go(name: string) {
 function toPath(p: string) {
   void router.push(p)
 }
+// 没设过加密口令（没有密钥对）：没有东西可解锁，点标签去设置口令
+const noKey = computed(() => !session.hasKeypair)
 async function toggleLock() {
+  if (noKey.value) {
+    await router.push({ name: 'me-encryption' })
+    return
+  }
   if (ring.unlocked) {
     ring.lock()
     ring.skipped = false
@@ -178,7 +184,9 @@ const userOptions = computed(() => [
   ...(session.user?.is_admin ? [{ key: 'admin', label: '系统管理', icon: ico('shield') }] : []),
   ...(inWorld.value ? [{ key: 'trash', label: '回收站', icon: ico('trash') }] : []),
   { type: 'divider', key: 'd1' },
-  { key: 'lock', label: ring.unlocked ? '锁定正文' : '解锁正文', icon: ico(ring.unlocked ? 'lock' : 'unlock') },
+  noKey.value
+    ? { key: 'lock', label: '启用加密', icon: ico('lock') }
+    : { key: 'lock', label: ring.unlocked ? '锁定正文' : '解锁正文', icon: ico(ring.unlocked ? 'lock' : 'unlock') },
   { key: 'theme', label: ui.dark ? '浅色主题' : '深色主题', icon: ico(ui.dark ? 'sun' : 'moon') },
   ...(vp.isPhone.value ? [{ key: 'help', label: '帮助', icon: ico('help') }] : []),
   { type: 'divider', key: 'd2' },
@@ -211,7 +219,9 @@ const keyBanner = computed(() => {
       return null
   }
 })
-const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未解锁'))
+const lockText = computed(() => (noKey.value ? '未启用加密' : ring.unlocked ? '正文已解锁' : '正文未解锁'))
+const lockTitle = computed(() => (noKey.value ? '还没有设置加密口令，点击去设置' : lockText.value + '（点击锁定或解锁正文）'))
+const lockIcon = computed(() => (noKey.value || !ring.unlocked ? 'lock' : 'unlock'))
 </script>
 
 <template>
@@ -225,7 +235,7 @@ const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未�
       <div v-if="vp.isPhone.value" class="side-pick">
         <USelect aria-label="切换世界" :options="worldOptions" :model-value="worldId ?? null" placeholder="选择世界…" @update:model-value="onWorldChange" @action="showNewWorld = true" />
         <USelect v-if="inWorld" aria-label="切换书" :options="bookOptions" :model-value="world.bookId ?? null" :placeholder="world.books.length ? '选择书' : '（还没有书）'" @update:model-value="(v: string) => v && world.selectBook(v)" @action="showNewBook = true" />
-        <span class="lock" :class="{ off: !ring.unlocked }" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" />{{ lockText }}</span>
+        <span class="lock" :class="{ off: !ring.unlocked && !noKey, nokey: noKey }" :title="lockTitle" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="lockIcon" :size="13" />{{ lockText }}</span>
       </div>
       <nav class="nav" aria-label="主导航">
         <template v-if="inWorld">
@@ -256,7 +266,7 @@ const lockText = computed(() => (ring.unlocked ? '正文已解锁' : '正文未�
             <button v-if="vp.isPhone.value" class="ibtn new-ibtn" aria-label="新建"><UIcon name="plus" :size="20" /></button>
             <button v-else class="btn pri new-btn"><UIcon name="plus" :size="16" /> 新建</button>
           </NDropdown>
-          <span v-if="!vp.isPhone.value" class="lock" :class="{ off: !ring.unlocked, ico: vp.isTablet.value }" :title="lockText + '（点击锁定或解锁正文）'" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="ring.unlocked ? 'unlock' : 'lock'" :size="13" /><span v-if="!vp.isTablet.value">{{ lockText }}</span></span>
+          <span v-if="!vp.isPhone.value" class="lock" :class="{ off: !ring.unlocked && !noKey, nokey: noKey, ico: vp.isTablet.value }" :title="lockTitle" role="button" tabindex="0" @click="toggleLock" @keydown.enter="toggleLock"><UIcon :name="lockIcon" :size="13" /><span v-if="!vp.isTablet.value">{{ lockText }}</span></span>
           <NotificationBell />
           <NTooltip v-if="!vp.isPhone.value" placement="bottom">
             <template #trigger>
