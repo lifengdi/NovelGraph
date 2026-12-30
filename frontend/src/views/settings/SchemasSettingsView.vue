@@ -151,9 +151,9 @@ async function yamlApplied() {
             <button class="btn sm" style="margin-left: auto" @click="showYaml = true">查看 / 下载 / 上传 YAML</button>
           </div>
           <div class="row" style="margin: 10px 0">
-            <label class="small muted">分组 <input v-model="draft.group" class="input" style="width: $1; max-width: 100%" :disabled="!canWrite" aria-label="分组" /></label>
+            <label class="small muted">分组 <input v-model="draft.group" class="input" style="width: 130px; max-width: 100%" :disabled="!canWrite" aria-label="分组" /></label>
             <label class="small muted">继承自
-              <USelect v-model="draft.parent" style="width: $1; max-width: 100%" :disabled="!canWrite" aria-label="父类型">
+              <USelect v-model="draft.parent" style="width: 140px; max-width: 100%" :disabled="!canWrite" aria-label="父类型">
                 <option value="">不继承</option>
                 <option v-for="t in list.filter((x) => x.type_name !== cur!.type_name)" :key="t.type_name" :value="t.type_name">{{ t.type_name }}</option>
               </USelect>

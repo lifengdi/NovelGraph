@@ -52,14 +52,14 @@ onMounted(load)
   <AdminFrame>
     <div class="card">
       <div class="row" style="margin-bottom: 8px; flex-wrap: wrap">
-        <input v-model="f.q" class="input" style="width: $1; max-width: 100%" placeholder="按操作或对象筛选" aria-label="关键字" />
-        <input v-model="f.user" class="input" style="width: $1; max-width: 100%" placeholder="用户名" aria-label="用户" />
-        <USelect v-model="f.action" style="width: $1; max-width: 100%" aria-label="操作">
+        <input v-model="f.q" class="input" style="width: 200px; max-width: 100%" placeholder="按操作或对象筛选" aria-label="关键字" />
+        <input v-model="f.user" class="input" style="width: 130px; max-width: 100%" placeholder="用户名" aria-label="用户" />
+        <USelect v-model="f.action" style="width: 170px; max-width: 100%" aria-label="操作">
           <option value="">全部操作</option>
           <option v-for="a in actions" :key="a" :value="a">{{ a }}</option>
         </USelect>
-        <input v-model="f.since" class="input" type="date" style="width: $1; max-width: 100%" aria-label="起始日期" title="起始日期" />
-        <USelect v-model.number="f.limit" style="width: $1; max-width: 100%" aria-label="条数">
+        <input v-model="f.since" class="input" type="date" style="width: 150px; max-width: 100%" aria-label="起始日期" title="起始日期" />
+        <USelect v-model.number="f.limit" style="width: 100px; max-width: 100%" aria-label="条数">
           <option :value="100">100 条</option><option :value="200">200 条</option><option :value="500">500 条</option><option :value="1000">1000 条</option>
         </USelect>
         <button class="btn sm" @click="exportCsv">导出 CSV</button>

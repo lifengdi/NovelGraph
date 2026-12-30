@@ -96,7 +96,7 @@ async function cancel() {
         </ul>
         <template v-if="pending.length"><p class="small muted">已有等待执行的申请，不能重复提交。</p></template>
         <div v-else class="row">
-          <input v-model="typed" class="input" style="width: $1; max-width: 100%" :placeholder="world.current?.name" :disabled="readonly" aria-label="输入世界名确认" />
+          <input v-model="typed" class="input" style="width: 240px; max-width: 100%" :placeholder="world.current?.name" :disabled="readonly" aria-label="输入世界名确认" />
           <button class="btn sm" style="color: var(--err)" :disabled="readonly || !matches || busy" @click="request">申请清除</button>
           <span class="small muted">输入世界名确认</span>
         </div>

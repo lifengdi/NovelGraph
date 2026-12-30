@@ -88,11 +88,11 @@ function setDefault(f: SchemaField, raw: string) {
     </table>
     <p v-if="inherited?.length" class="small muted">继承自父类型的字段（在这里不能改）：{{ inherited.join('、') }}</p>
     <div v-if="!readonly" class="row" style="margin-top: 10px">
-      <input v-model="nf.name" class="input" style="width: $1; max-width: 100%" placeholder="新字段名" aria-label="新字段名" @keydown.enter="add" />
-      <USelect v-model="nf.kind" style="width: $1; max-width: 100%" aria-label="新字段类型">
+      <input v-model="nf.name" class="input" style="width: 160px; max-width: 100%" placeholder="新字段名" aria-label="新字段名" @keydown.enter="add" />
+      <USelect v-model="nf.kind" style="width: 110px; max-width: 100%" aria-label="新字段类型">
         <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
       </USelect>
-      <input v-if="hasOpts(nf.kind)" v-model="nf.options" class="input" style="width: $1; max-width: 100%" placeholder="选项，用顿号分隔" aria-label="新字段选项" />
+      <input v-if="hasOpts(nf.kind)" v-model="nf.options" class="input" style="width: 240px; max-width: 100%" placeholder="选项，用顿号分隔" aria-label="新字段选项" />
       <button class="btn sm pri" @click="add">＋ 添加字段</button>
     </div>
   </div>

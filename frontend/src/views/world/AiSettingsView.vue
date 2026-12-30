@@ -160,7 +160,7 @@ const MODES: [string, string, string][] = [
             <td>{{ TASK_NAME[k] }} <code class="small muted">{{ k }}</code></td>
             <td><input v-model="S.ai.tasks[k].on" type="checkbox" :disabled="readonly" /></td>
             <td><input v-model="S.ai.tasks[k].auto" type="checkbox" :disabled="readonly" /></td>
-            <td><input v-model.number="S.ai.tasks[k].pri" class="btn" type="number" min="1" max="9" style="width: $1; max-width: 100%" :disabled="readonly" /></td>
+            <td><input v-model.number="S.ai.tasks[k].pri" class="btn" type="number" min="1" max="9" style="width: 70px; max-width: 100%" :disabled="readonly" /></td>
           </tr>
           <tr><td>设定问答 <code class="small muted">ask</code></td><td><input type="checkbox" checked disabled /></td><td class="muted small">手动</td><td>1（固定，可以插队）</td></tr>
         </table>
@@ -172,9 +172,9 @@ const MODES: [string, string, string][] = [
           <div>置信度阈值</div>
           <div><input v-model.number="S.ai.extract_threshold" type="range" min="0.3" max="0.95" step="0.05" :disabled="readonly" /> <b>{{ S.ai.extract_threshold }}</b>
             <span class="muted small">低于它的建议仍进审核队列，只是排在后面、默认不勾选</span></div>
-          <div>实体名单上限</div><div><input v-model.number="S.ai.max_entities" class="btn" type="number" step="50" min="50" max="1000" style="width: $1; max-width: 100%" :disabled="readonly" /> 个 <span class="muted small">塞进提示词，用来对齐名字；优先本书出场的</span></div>
-          <div>分块大小</div><div><input v-model.number="S.ai.chunk" class="btn" type="number" step="100" min="300" style="width: $1; max-width: 100%" :disabled="readonly" /> 字，相邻块重叠 <input v-model.number="S.ai.overlap" class="btn" type="number" step="50" min="0" style="width: 80px" :disabled="readonly" /> 字</div>
-          <div>新实体</div><div><label>相似度 ≥ <input v-model.number="S.ai.dedup_similarity" class="btn" type="number" step="0.05" min="0.5" max="1" style="width: $1; max-width: 100%" :disabled="readonly" /> 视为同一个，给出合并建议</label></div>
+          <div>实体名单上限</div><div><input v-model.number="S.ai.max_entities" class="btn" type="number" step="50" min="50" max="1000" style="width: 90px; max-width: 100%" :disabled="readonly" /> 个 <span class="muted small">塞进提示词，用来对齐名字；优先本书出场的</span></div>
+          <div>分块大小</div><div><input v-model.number="S.ai.chunk" class="btn" type="number" step="100" min="300" style="width: 90px; max-width: 100%" :disabled="readonly" /> 字，相邻块重叠 <input v-model.number="S.ai.overlap" class="btn" type="number" step="50" min="0" style="width: 80px" :disabled="readonly" /> 字</div>
+          <div>新实体</div><div><label>相似度 ≥ <input v-model.number="S.ai.dedup_similarity" class="btn" type="number" step="0.05" min="0.5" max="1" style="width: 70px; max-width: 100%" :disabled="readonly" /> 视为同一个，给出合并建议</label></div>
         </div>
         <p class="small muted" style="margin-top: 12px">抽取目标：实体 F1 ≥ 0.8，关系 F1 ≥ 0.6。评测集由本地 Worker 在「任务队列」里提交，一期不在界面里展示结果。</p>
       </div>
@@ -184,7 +184,7 @@ const MODES: [string, string, string][] = [
           <div>默认检索范围</div>
           <div><USelect v-model="S.ai.ask_scope" inline :disabled="readonly"><option value="book">本书</option><option value="world">整个世界</option></USelect>
             <span class="muted small">永远不跨世界；提问时仍可临时切换</span></div>
-          <div>召回条数</div><div>全文 + 语义各 <input v-model.number="S.ai.qa_top_k" class="btn" type="number" min="5" max="50" step="5" style="width: $1; max-width: 100%" :disabled="readonly" /> 条，融合排序后取上下文 ≤ 6000 token</div>
+          <div>召回条数</div><div>全文 + 语义各 <input v-model.number="S.ai.qa_top_k" class="btn" type="number" min="5" max="50" step="5" style="width: 70px; max-width: 100%" :disabled="readonly" /> 条，融合排序后取上下文 ≤ 6000 token</div>
           <div>出处</div><div><label><input v-model="S.ai.qa_cite" type="checkbox" :disabled="readonly" /> 每个论断后必须标出处</label></div>
           <div>找不到依据时</div><div><input v-model="S.ai.qa_no_answer" class="input" style="max-width: 320px" :disabled="readonly" /></div>
           <div>防剧透</div><div><label><input v-model="S.ai.spoiler_guard" type="checkbox" :disabled="readonly" /> 不引用当前章节之后的设定（写到第 50 章时，不告诉你第 600 章的事）</label></div>

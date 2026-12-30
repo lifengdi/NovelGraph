@@ -95,33 +95,33 @@ onMounted(load)
         <div>开放注册</div>
         <div><label><input v-model="form.allow_register" type="checkbox" /> 允许没有邀请的人注册（默认关）</label></div>
         <div>会话时长</div>
-        <div><input v-model.number="form.session_ttl_hours" class="input" type="number" min="1" max="720" style="width: $1; max-width: 100%" aria-label="会话时长" /> 小时</div>
+        <div><input v-model.number="form.session_ttl_hours" class="input" type="number" min="1" max="720" style="width: 90px; max-width: 100%" aria-label="会话时长" /> 小时</div>
         <div>登录锁定</div>
         <div>
-          连续失败 <input v-model.number="form.login_lock.attempts" class="input" type="number" min="1" style="width: $1; max-width: 100%" aria-label="失败次数" /> 次，锁定
-          <input v-model.number="form.login_lock.minutes" class="input" type="number" min="1" style="width: $1; max-width: 100%" aria-label="锁定分钟" /> 分钟
+          连续失败 <input v-model.number="form.login_lock.attempts" class="input" type="number" min="1" style="width: 70px; max-width: 100%" aria-label="失败次数" /> 次，锁定
+          <input v-model.number="form.login_lock.minutes" class="input" type="number" min="1" style="width: 70px; max-width: 100%" aria-label="锁定分钟" /> 分钟
         </div>
         <div>对象存储</div>
         <div class="row" style="flex-wrap: wrap">
-          <input v-model="form.object_store.type" class="input" style="width: $1; max-width: 100%" aria-label="存储类型" placeholder="类型" />
-          <input v-model="form.object_store.endpoint" class="input" style="width: $1; max-width: 100%" aria-label="Endpoint" placeholder="Endpoint / 区域" />
-          <input v-model="form.object_store.bucket" class="input" style="width: $1; max-width: 100%" aria-label="桶" placeholder="桶名" />
+          <input v-model="form.object_store.type" class="input" style="width: 110px; max-width: 100%" aria-label="存储类型" placeholder="类型" />
+          <input v-model="form.object_store.endpoint" class="input" style="width: 200px; max-width: 100%" aria-label="Endpoint" placeholder="Endpoint / 区域" />
+          <input v-model="form.object_store.bucket" class="input" style="width: 160px; max-width: 100%" aria-label="桶" placeholder="桶名" />
           <span class="muted small">当前占用 {{ fmtBytes(info?.object_store_bytes) }}</span>
         </div>
         <div>默认 AI</div>
         <div class="row">
-          <input v-model="form.ai_defaults.provider" class="input" style="width: $1; max-width: 100%" aria-label="默认 AI 提供方" placeholder="提供方（如 ollama）" />
-          <input v-model="form.ai_defaults.model" class="input" style="width: $1; max-width: 100%" aria-label="默认模型" placeholder="模型（如 qwen3:14b）" />
+          <input v-model="form.ai_defaults.provider" class="input" style="width: 160px; max-width: 100%" aria-label="默认 AI 提供方" placeholder="提供方（如 ollama）" />
+          <input v-model="form.ai_defaults.model" class="input" style="width: 200px; max-width: 100%" aria-label="默认模型" placeholder="模型（如 qwen3:14b）" />
           <span class="muted small">新用户和新世界的 AI 默认值</span>
         </div>
         <div>备份计划</div>
         <div class="row">
           <label><input v-model="form.backup_schedule.enabled" type="checkbox" /> 每天自动备份</label>
-          <input v-model="form.backup_schedule.time" class="input" type="time" style="width: $1; max-width: 100%" aria-label="备份时间" />
-          <span>保留</span><input v-model.number="form.backup_schedule.retention" class="input" type="number" min="1" style="width: $1; max-width: 100%" aria-label="备份保留天数" /><span>天</span>
+          <input v-model="form.backup_schedule.time" class="input" type="time" style="width: 110px; max-width: 100%" aria-label="备份时间" />
+          <span>保留</span><input v-model.number="form.backup_schedule.retention" class="input" type="number" min="1" style="width: 70px; max-width: 100%" aria-label="备份保留天数" /><span>天</span>
         </div>
         <div>审计保留</div>
-        <div><input v-model.number="form.audit_retention_days" class="input" type="number" min="30" style="width: $1; max-width: 100%" aria-label="审计保留天数" /> 天</div>
+        <div><input v-model.number="form.audit_retention_days" class="input" type="number" min="30" style="width: 90px; max-width: 100%" aria-label="审计保留天数" /> 天</div>
         <div>Webhook</div>
         <div><input v-model="form.webhook_url" class="input" style="max-width: 420px" placeholder="https://…（系统事件通知，留空不发送）" aria-label="Webhook" /></div>
         <div>限流</div>

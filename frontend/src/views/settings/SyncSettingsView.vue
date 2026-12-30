@@ -82,7 +82,7 @@ async function save() {
           </div>
           <div>自动阈值</div>
           <div class="row">
-            <input v-model.number="pct" type="range" min="0" max="100" step="5" style="width: $1; max-width: 100%" :disabled="readonly || form.mode !== 'auto'" aria-label="自动保存的置信度阈值" />
+            <input v-model.number="pct" type="range" min="0" max="100" step="5" style="width: 220px; max-width: 100%" :disabled="readonly || form.mode !== 'auto'" aria-label="自动保存的置信度阈值" />
             <b>{{ pct }}%</b>
             <span class="small muted">AI 置信度达到阈值才自动写入{{ form.mode !== 'auto' ? '（仅自动模式生效）' : '' }}</span>
           </div>
