@@ -78,7 +78,8 @@ async def commit_books(c: AsyncConnection, w: uuid.UUID, books: list[dict], by_n
     from ..routers.foreshadows import FS
     from ..routers.outline import ARC, VOL
     st = {"books_created": 0, "volumes": 0, "arcs": 0, "chapters": 0, "chapters_skipped": 0, "foreshadows": 0,
-          "foreshadows_skipped": 0, "appearances": 0, "unresolved_entities": 0}
+          "foreshadows_skipped": 0, "appearances": 0, "unresolved_entities": 0, "bodies": 0, "bodies_skipped": 0}
+    plain_world: bool | None = None
     st["books_created"] = books_created + await ensure_books(c, w, books)
     for b in books:
         name = (b.get("name") or "").strip()
@@ -119,11 +120,25 @@ async def commit_books(c: AsyncConnection, w: uuid.UUID, books: list[dict], by_n
             if no in have:
                 st["chapters_skipped"] += 1
                 continue
-            tsv = await _tsv(c, w, ch.get("title"), ch.get("outline"), None)
-            await db.execute(c, """INSERT INTO chapter (id, world_id, book_id, no, volume, title, outline, hook, requirements, target_words, search_tsv)
-                                   VALUES (:id, :w, :b, :no, :v, :t, :o, :h, CAST(:req AS text[]), :tw, to_tsvector('simple', :tsv))""",
-                             id=uuid.uuid4(), w=w, b=bid, no=no, v=ch.get("volume"), t=ch.get("title"), o=ch.get("outline"),
-                             h=ch.get("hook"), req=crud.pg_array(ch.get("requirements") or []), tw=ch.get("target_words"), tsv=tsv)
+            # 正文：只有不加密的世界能由服务端写入；加密世界的正文必须在浏览器里加密后上传，这里跳过
+            body = ch.get("body") if isinstance(ch.get("body"), str) and ch.get("body").strip() else None
+            if body is not None and plain_world is None:
+                plain_world = not await db.scalar(c, "SELECT encrypt_body OR decryption IS NOT NULL FROM world WHERE id = :w", w=w)
+            if body is not None and not plain_world:
+                st["bodies_skipped"] += 1
+                body = None
+            tsv = await _tsv(c, w, ch.get("title"), ch.get("outline"), body)
+            cid = uuid.uuid4()
+            await db.execute(c, """INSERT INTO chapter (id, world_id, book_id, no, volume, title, outline, hook, requirements, target_words,
+                                                        body_plain, body_rev, word_count, search_tsv)
+                                   VALUES (:id, :w, :b, :no, :v, :t, :o, :h, CAST(:req AS text[]), :tw, :bp, :br, :wc, to_tsvector('simple', :tsv))""",
+                             id=cid, w=w, b=bid, no=no, v=ch.get("volume"), t=ch.get("title"), o=ch.get("outline"),
+                             h=ch.get("hook"), req=crud.pg_array(ch.get("requirements") or []), tw=ch.get("target_words"),
+                             bp=body, br=1 if body else 0, wc=len("".join(body.split())) if body else 0, tsv=tsv)
+            if body:
+                await db.execute(c, "INSERT INTO chapter_revision (world_id, chapter_id, version, body_plain) VALUES (:w, :c, 1, :p)",
+                                 w=w, c=cid, p=body)
+                st["bodies"] += 1
             have.add(no)
             st["chapters"] += 1
 

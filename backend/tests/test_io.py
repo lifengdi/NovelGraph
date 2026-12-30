@@ -336,3 +336,28 @@ async def test_json_package_with_outline_keeps_order(admin):
     assert (o2["books_created"], o2["volumes"], o2["chapters"], o2["foreshadows"], o2["appearances"]) == (0, 0, 0, 0, 0)
     assert o2["chapters_skipped"] == 2 and o2["foreshadows_skipped"] == 1 and r2.json()["relation_types_added"] == 0
     assert len((await admin.get(f"/worlds/{w}/books")).json()) == 1
+
+
+async def test_json_package_chapter_body_plain_world_only(admin):
+    """章节正文：不加密的世界写入正文和第 1 版修订；加密世界跳过正文，只写章纲。"""
+    pkg = {"entities": [{"type": "人物", "name": "沈砚"}],
+           "books": [{"name": "正文书", "chapters": [{"no": 1, "title": "雾", "outline": "纲", "body": "第一段。\n\n第二段。"},
+                                                    {"no": 2, "title": "崖", "outline": "纲二"}]}]}
+    data = json.dumps(pkg, ensure_ascii=False).encode()
+    for enc, want in ((False, 1), (True, 0)):
+        r = await admin.post("/worlds", json={"name": f"正文导入-{enc}", "encrypt_body": enc})
+        if r.status_code != 200:
+            pytest.skip(r.text)
+        w = r.json()["id"]
+        job = (await upload(admin, w, "p.json", data)).json()
+        res = (await admin.post(f"/worlds/{w}/import/{job['id']}/commit", json={})).json()
+        assert res["outline"]["bodies"] == want and res["outline"]["bodies_skipped"] == 1 - want, res
+        bid = (await admin.get(f"/worlds/{w}/books")).json()[0]["id"]
+        ch = (await admin.get(f"/worlds/{w}/chapters", params={"book": bid})).json()[0]
+        full = (await admin.get(f"/worlds/{w}/chapters/{ch['id']}")).json()
+        if not enc:
+            assert full["body_plain"] == "第一段。\n\n第二段。" and full["word_count"] == 8
+            revs = (await admin.get(f"/worlds/{w}/chapters/{ch['id']}/revisions")).json()
+            assert [x["version"] for x in revs] == [1]
+        else:
+            assert not full.get("body_plain") and not full.get("body_cipher")
