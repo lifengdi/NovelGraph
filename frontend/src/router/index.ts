@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { useKeyringStore } from '@/stores/keyring'
+import { setNavigating } from '@/composables/useBusy'
 import { adminRoutes, meRoutes, worldRoutes } from './routes'
 
 const authRoutes: RouteRecordRaw[] = [
@@ -29,6 +30,11 @@ export const routes: RouteRecordRaw[] = [
 ]
 
 export const router = createRouter({ history: createWebHistory(), routes })
+
+// 顶部进度条：路由切换开始到完成（含懒加载页面代码）
+router.beforeEach(() => { setNavigating(true) })
+router.afterEach(() => setNavigating(false))
+router.onError(() => setNavigating(false))
 
 router.beforeEach(async (to) => {
   const session = useSessionStore()

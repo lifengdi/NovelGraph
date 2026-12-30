@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onMounted, ref, watch } from 'vue'
 import { useViewport } from '@/composables/useViewport'
+import { busy, isNavigating } from '@/composables/useBusy'
 import { NDropdown, NTooltip } from 'naive-ui'
 import USelect from './ui/USelect.vue'
 import UIcon from './ui/UIcon.vue'
@@ -59,6 +60,19 @@ const NAV: { name: string; icon: string; label: string }[] = [
   { name: 'settings-basic', icon: 'world', label: '世界设置' },
 ]
 const ADMIN_NAV = [{ name: 'admin-settings', icon: 'shield', label: '系统管理' }]
+
+// ---- 加载反馈：顶部进度条（超过 150ms 才出现）+ 点过的菜单项立即高亮并转圈 ----
+const showBar = ref(false)
+let barTimer: ReturnType<typeof setTimeout> | undefined
+watch(busy, (b) => {
+  clearTimeout(barTimer)
+  if (b) barTimer = setTimeout(() => (showBar.value = true), 150)
+  else showBar.value = false
+})
+const pendingNav = ref<string | null>(null)
+watch([() => route.fullPath, isNavigating], ([, nav]) => { if (!nav) pendingNav.value = null })
+watch(() => world.current?.id, () => (pendingNav.value = null))
+function markNav(name: string) { if (route.name !== name) pendingNav.value = name }
 
 // ---- 移动端：侧栏抽屉、底部标签栏、搜索行 ----
 const vp = useViewport()
@@ -226,6 +240,7 @@ const lockIcon = computed(() => (noKey.value || !ring.unlocked ? 'lock' : 'unloc
 
 <template>
   <div class="app" :class="{ 'has-tabs': inWorld && vp.isPhone.value }">
+    <div class="top-progress" :class="{ on: showBar }" role="progressbar" aria-label="加载中" :aria-hidden="!showBar" />
     <div v-if="navOpen" class="side-mask" @click="navOpen = false" />
     <aside class="side" :class="{ open: navOpen }" :aria-hidden="vp.isPhone.value && !navOpen ? 'true' : undefined">
       <div class="logo">
@@ -239,8 +254,8 @@ const lockIcon = computed(() => (noKey.value || !ring.unlocked ? 'lock' : 'unloc
       </div>
       <nav class="nav" aria-label="主导航">
         <template v-if="inWorld">
-          <RouterLink v-for="n in NAV" :key="n.name" :to="{ name: n.name, params: { world: worldId } }" :class="{ on: route.name === n.name || (n.name === 'settings-basic' && String(route.name).startsWith('settings-')) }">
-            <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span><span class="tip">{{ n.label }}</span>
+          <RouterLink v-for="n in NAV" :key="n.name" :to="{ name: n.name, params: { world: worldId } }" :class="{ on: pendingNav ? pendingNav === n.name : route.name === n.name || (n.name === 'settings-basic' && String(route.name).startsWith('settings-')), pending: pendingNav === n.name }" @click="markNav(n.name)">
+            <UIcon :name="n.icon" :size="17" /> <span class="t">{{ n.label }}</span><span v-if="pendingNav === n.name" class="nav-spin" aria-hidden="true" /><span class="tip">{{ n.label }}</span>
           </RouterLink>
         </template>
         <template v-if="session.user?.is_admin">
@@ -284,12 +299,13 @@ const lockIcon = computed(() => (noKey.value || !ring.unlocked ? 'lock' : 'unloc
         <button class="btn" @click="searchOpen = false">取消</button>
       </div>
 
-      <div class="content">
+      <div class="content" :class="{ dim: !!pendingNav && showBar }">
         <div v-if="keyBanner && inWorld" class="banner" :class="keyBanner.cls">
           {{ keyBanner.text }}
           <button v-if="world.keyState === 'locked'" class="btn sm" style="margin-left: 8px" @click="toggleLock">解锁</button>
         </div>
         <div v-if="world.booksUnavailable && inWorld" class="banner">书接口暂不可用（/worlds/{w}/books），书切换为空。</div>
+        <div v-if="pendingNav && showBar" class="nav-loading" aria-live="polite"><span class="nav-spin lg" />正在打开…</div>
         <LoadingSkeleton v-if="loading && inWorld" />
         <div v-else-if="loadError" class="banner err">{{ loadError }}</div>
         <RouterView v-else />

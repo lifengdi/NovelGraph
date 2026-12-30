@@ -1,3 +1,4 @@
+import { busyEnd, busyStart } from '@/composables/useBusy'
 // fetch 包装：cookie、X-CSRF-Token、If-Match、统一错误、401/409/429 处理。
 export const API_BASE = '/api/v1'
 
@@ -84,6 +85,15 @@ async function toError(res: Response): Promise<ApiError> {
 }
 
 export async function request<T = unknown>(method: string, path: string, o: ReqOpts = {}): Promise<T> {
+  busyStart()
+  try {
+    return await doRequest<T>(method, path, o)
+  } finally {
+    busyEnd()
+  }
+}
+
+async function doRequest<T>(method: string, path: string, o: ReqOpts): Promise<T> {
   let res: Response
   try {
     res = await fetch(url(path, o.query), {

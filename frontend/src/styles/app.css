@@ -253,3 +253,15 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 13px; margi
 input[type="file"]::file-selector-button:hover { background: var(--panel2); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
 /* 没设加密口令：中性灰标签，不用警告色 */
 .lock.nokey { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+
+/* ===== 加载反馈 ===== */
+.top-progress { position: fixed; z-index: 2000; top: 0; left: 0; height: 3px; width: 0; opacity: 0; pointer-events: none; background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #5eead4)); box-shadow: 0 0 8px color-mix(in srgb, var(--brand) 60%, transparent); transition: width .25s ease, opacity .3s ease .1s; }
+.top-progress.on { opacity: 1; width: 82%; transition: width 6s cubic-bezier(.08, .7, .2, 1), opacity .1s; }
+.nav-spin { width: 13px; height: 13px; margin-left: auto; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: nav-spin .7s linear infinite; flex: none; }
+.nav-spin.lg { width: 18px; height: 18px; margin: 0; }
+@keyframes nav-spin { to { transform: rotate(360deg); } }
+.nav a.pending { background: color-mix(in srgb, #2f6f5e 70%, transparent); color: #fff; }
+.content.dim > :not(.nav-loading) { opacity: .45; transition: opacity .2s; pointer-events: none; }
+.nav-loading { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 auto 12px; width: max-content; padding: 6px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(15, 23, 42, .08); color: var(--muted); font-size: 13px; }
+@media (max-width: 1199px) { .nav a .nav-spin { position: absolute; right: 6px; top: 50%; margin-top: -6px; width: 11px; height: 11px; } .side.open .nav a .nav-spin { position: static; margin: 0 0 0 auto; } }
+@media (prefers-reduced-motion: reduce) { .top-progress.on { transition: none; width: 100%; } .nav-spin { animation-duration: 2s; } }
