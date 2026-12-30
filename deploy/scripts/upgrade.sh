@@ -47,7 +47,7 @@ need_build() { # need_build app|web -> 0 要打
 }
 build_one() { # build_one app|web
   local svc; [ "$1" = app ] && svc=app || svc=caddy
-  echo "==> 构建 $(image_of "$1")（版本 $GIT_VER）"
+  echo "==> 构建 $(image_of "$1")（版本 ${GIT_VER}）"
   if buildx_ok; then "${DC[@]}" build "$svc"
   else
     local b=(docker build); docker buildx version >/dev/null 2>&1 || b=(env DOCKER_BUILDKIT=0 docker build)
