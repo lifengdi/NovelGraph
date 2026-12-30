@@ -13,9 +13,10 @@ RUN python -m venv /opt/venv
 WORKDIR /build
 COPY pyproject.toml .
 RUN /opt/venv/bin/python -c "import tomllib;print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > requirements.txt \
- && /opt/venv/bin/pip install -r requirements.txt \
+ && { /opt/venv/bin/pip install -r requirements.txt || { echo "依赖下载出错（多为镜像站文件不完整），重试一次"; /opt/venv/bin/pip install -r requirements.txt; }; } \
+ && /opt/venv/bin/python -c "import gunicorn, uvicorn, fastapi, psycopg, jieba" \
  && /opt/venv/bin/pip uninstall -y pip \
- && python -W ignore -m compileall -q /opt/venv/lib >/dev/null || true
+ && { python -W ignore -m compileall -q /opt/venv/lib >/dev/null || true; }
 
 FROM ${PY_IMAGE}
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/opt/venv/bin:$PATH
