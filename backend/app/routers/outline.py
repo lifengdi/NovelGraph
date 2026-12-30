@@ -174,8 +174,9 @@ def _in(rng: list | None, n: int | None) -> bool:
 
 
 @router.get("/worlds/{w}/outline")
-async def outline_tree(w: uuid.UUID, book: uuid.UUID | None = None, c: AsyncConnection = Depends(conn)):
-    """书 → 卷 → 分段 → 章。每卷附带"埋下"（plant_chapter 落在本卷）与"回收"（payoff 节点或回收事件所在章落在本卷）的伏笔。"""
+async def outline_tree(w: uuid.UUID, book: uuid.UUID | None = None, brief: bool = False, c: AsyncConnection = Depends(conn)):
+    """书 → 卷 → 分段 → 章。每卷附带"埋下"（plant_chapter 落在本卷）与"回收"（payoff 节点或回收事件所在章落在本卷）的伏笔。
+    brief=1：章只给章纲/钩子前 120 字预览（outline_preview / hook_preview），分段简介同理（summary_preview）；完整内容按需取。"""
     await world_role(c, w)
     books = await db.rows(c, """SELECT id, name, seq, summary, core, theme, main_line, sub_lines, writing_rules, version FROM book
                                  WHERE world_id = :w AND deleted_at IS NULL AND (CAST(:b AS uuid) IS NULL OR id = :b) ORDER BY seq, created_at""",
@@ -185,8 +186,11 @@ async def outline_tree(w: uuid.UUID, book: uuid.UUID | None = None, c: AsyncConn
     ids = crud.pg_array([b["id"] for b in books])
     vols = [crud.norm(v) for v in await db.rows(c, f"SELECT {', '.join(VCOLS)} FROM outline_volume WHERE world_id = :w AND deleted_at IS NULL "
                                                 f"AND book_id = ANY(CAST(:ids AS uuid[])) ORDER BY book_id, seq", w=w, ids=ids)]
-    arcs = [crud.norm(a) for a in await db.rows(c, f"SELECT {', '.join(ACOLS)} FROM outline_arc WHERE world_id = :w AND deleted_at IS NULL ORDER BY chapters, id", w=w)]
-    chs = [crud.norm(x) for x in await db.rows(c, """SELECT id, book_id, volume, no, title, outline, hook, word_count, target_words,
+    acols = [x for x in ACOLS if x != "summary"] + ["left(summary, 120) AS summary_preview"] if brief else ACOLS
+    arcs = [crud.norm(a) for a in await db.rows(c, f"SELECT {', '.join(acols)} FROM outline_arc WHERE world_id = :w AND deleted_at IS NULL ORDER BY chapters, id", w=w)]
+    text_cols = ("left(outline, 120) AS outline_preview, char_length(outline) AS outline_len, left(hook, 120) AS hook_preview"
+                 if brief else "outline, hook")
+    chs = [crud.norm(x) for x in await db.rows(c, f"""SELECT id, book_id, volume, no, title, {text_cols}, word_count, target_words,
                                                            (body_cipher IS NOT NULL OR body_plain IS NOT NULL) AS has_body
                                                       FROM chapter WHERE world_id = :w AND deleted_at IS NULL AND book_id = ANY(CAST(:ids AS uuid[]))
                                                      ORDER BY book_id, no""", w=w, ids=ids)]

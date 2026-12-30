@@ -28,6 +28,12 @@ BODY_COLS = ["body_cipher", "body_nonce", "body_plain", "summary_cipher"]
 SEL = ", ".join(COLS)
 SEL_FULL = ", ".join(COLS + BODY_COLS)
 HAS_BODY = "(body_cipher IS NOT NULL OR body_plain IS NOT NULL) AS has_body"
+# 摘要模式（fields=brief）：列表只要标题、字数等短字段；章纲、钩子只给前 120 字预览（*_preview），
+# 完整内容按需 GET /chapters/{id}。预览字段用新名字，避免前端把截断的文字当原文保存回去。
+PREVIEW = 120
+SEL_BRIEF = ("id, world_id, book_id, volume, no, title, pov_entity, target_words, word_count, key_version, version, updated_at, "
+             f"left(outline, {PREVIEW}) AS outline_preview, char_length(outline) AS outline_len, "
+             f"left(hook, {PREVIEW}) AS hook_preview")
 CHAPTER = crud.Resource("chapter", META, read_cols=COLS, label="章节", casts={"requirements": "text[]"})
 
 
@@ -103,8 +109,10 @@ async def _check_book(c: AsyncConnection, w: uuid.UUID, book_id: uuid.UUID) -> N
 # ---------------- 列表与读取 ----------------
 @router.get("/worlds/{w}/chapters")
 async def list_chapters(w: uuid.UUID, book: uuid.UUID | None = None, volume: int | None = None, limit: int = Query(500, ge=1, le=500),
-                        offset: int = Query(0, ge=0), c: AsyncConnection = Depends(conn)):
-    """不含正文（正文很大，单独 GET /chapters/{id}）。"""
+                        offset: int = Query(0, ge=0), fields: str = Query("full", pattern="^(full|brief)$"),
+                        q: str | None = None, paged: bool = False, c: AsyncConnection = Depends(conn)):
+    """不含正文（正文很大，单独 GET /chapters/{id}）。
+    fields=brief：只返回短字段和章纲/钩子预览；paged=1：返回 {items, total, limit, offset}，供分页；q：按标题或章号筛选。"""
     await world_role(c, w)
     where, p = ["world_id = :w", "deleted_at IS NULL"], {"w": w, "lim": limit, "off": offset}
     if book:
@@ -113,8 +121,18 @@ async def list_chapters(w: uuid.UUID, book: uuid.UUID | None = None, volume: int
     if volume is not None:
         where.append("volume = :v")
         p["v"] = volume
-    rs = await db.rows(c, f"SELECT {SEL}, {HAS_BODY} FROM chapter WHERE {' AND '.join(where)} ORDER BY book_id, no LIMIT :lim OFFSET :off", **p)
-    return [crud.norm(r) for r in rs]
+    if q and q.strip():
+        where.append("(title ILIKE :like ESCAPE '\\' OR CAST(no AS text) = :qn)")
+        p["like"] = f"%{crud.like_escape(q.strip())}%"
+        p["qn"] = q.strip()
+    cond = " AND ".join(where)
+    sel = SEL_BRIEF if fields == "brief" else SEL
+    rs = await db.rows(c, f"SELECT {sel}, {HAS_BODY} FROM chapter WHERE {cond} ORDER BY book_id, no LIMIT :lim OFFSET :off", **p)
+    items = [crud.norm(r) for r in rs]
+    if not paged:
+        return items
+    total = await db.scalar(c, f"SELECT count(*) FROM chapter WHERE {cond}", **{k: v for k, v in p.items() if k not in ("lim", "off")})
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/worlds/{w}/chapters/{cid}")

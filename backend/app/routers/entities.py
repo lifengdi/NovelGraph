@@ -153,7 +153,8 @@ def _opt_version(if_match: str | None) -> int | None:
 @router.get("/worlds/{w}/entities")
 async def list_entities(w: uuid.UUID, type: str | None = None, tag: str | None = None, book: uuid.UUID | None = None,
                         q: str | None = None, limit: int = Query(50, ge=1, le=500), after: uuid.UUID | None = None,
-                        c: AsyncConnection = Depends(conn)):
+                        fields: str = Query("full", pattern="^(full|brief)$"), c: AsyncConnection = Depends(conn)):
+    """fields=brief：不返回 profile（长篇小传）、secret、attrs，简介只给前 120 字（summary 仍是原字段名，因为列表不会回写）。"""
     await world_role(c, w)
     where, p = ["e.world_id = :w", "e.deleted_at IS NULL"], {"w": w, "lim": limit}
     if type:
@@ -174,7 +175,9 @@ async def list_entities(w: uuid.UUID, type: str | None = None, tag: str | None =
     if after:
         where.append("(e.created_at, e.id) > (SELECT created_at, id FROM entity WHERE id = :after AND world_id = :w)")
         p["after"] = after
-    rs = await db.rows(c, f"SELECT {', '.join('e.' + x for x in COLS)} FROM entity e WHERE {' AND '.join(where)} "
+    cols = (["e.id", "e.world_id", "e.type", "e.name", "e.aliases", "left(e.summary, 120) AS summary", "e.tags", "e.version",
+             "e.created_at", "e.updated_at"] if fields == "brief" else ['e.' + x for x in COLS])
+    rs = await db.rows(c, f"SELECT {', '.join(cols)} FROM entity e WHERE {' AND '.join(where)} "
                           f"ORDER BY e.created_at, e.id LIMIT :lim", **p)
     return [crud.norm(r) for r in rs]
 

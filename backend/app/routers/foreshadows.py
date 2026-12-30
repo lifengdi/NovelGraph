@@ -16,6 +16,10 @@ router = APIRouter(tags=["foreshadows"])
 
 COLS = ["id", "world_id", "title", "category", "importance", "description", "plant_note", "payoff_note", "tip", "book_id",
         "plant_chapter", "due_chapter", "plant_event", "payoff_event", "status", "version", "created_at", "updated_at", "deleted_at"]
+# 看板/列表摘要模式：长文本只给预览，详情 GET /foreshadows/{id}
+BRIEF_COLS = ["id", "world_id", "title", "category", "importance", "book_id", "plant_chapter", "due_chapter", "plant_event",
+              "payoff_event", "status", "version", "created_at", "updated_at", "deleted_at"]
+BRIEF_SEL = ", ".join("f." + x for x in BRIEF_COLS) + ", left(f.description, 120) AS description_preview, left(f.tip, 120) AS tip_preview"
 WRITE = ["title", "category", "importance", "description", "plant_note", "payoff_note", "tip", "book_id", "plant_chapter",
          "due_chapter", "plant_event", "payoff_event", "status"]
 FS = crud.Resource("foreshadow", WRITE, read_cols=COLS, label="伏笔")
@@ -101,7 +105,7 @@ async def _set_entities(c: AsyncConnection, w: uuid.UUID, fid: uuid.UUID, ids: l
 
 @router.get("/worlds/{w}/foreshadows")
 async def list_foreshadows(w: uuid.UUID, status: str | None = None, book: uuid.UUID | None = None, entity: uuid.UUID | None = None,
-                           c: AsyncConnection = Depends(conn)):
+                           brief: bool = False, c: AsyncConnection = Depends(conn)):
     await world_role(c, w)
     where, p = ["f.world_id = :w", "f.deleted_at IS NULL"], {"w": w}
     if status:
@@ -113,20 +117,23 @@ async def list_foreshadows(w: uuid.UUID, status: str | None = None, book: uuid.U
     if entity:
         where.append("EXISTS (SELECT 1 FROM foreshadow_entity fe WHERE fe.foreshadow_id = f.id AND fe.entity_id = :e AND fe.deleted_at IS NULL)")
         p["e"] = entity
-    rs = await db.rows(c, f"SELECT {', '.join('f.' + x for x in COLS)} FROM foreshadow f WHERE {' AND '.join(where)} "
+    sel = BRIEF_SEL if brief else ', '.join('f.' + x for x in COLS)
+    rs = await db.rows(c, f"SELECT {sel} FROM foreshadow f WHERE {' AND '.join(where)} "
                           f"ORDER BY f.plant_chapter NULLS LAST, f.created_at LIMIT 2000", **p)
     return [crud.norm(r) for r in await _decorate(c, w, rs)]
 
 
 @router.get("/worlds/{w}/foreshadows/board")
-async def board(w: uuid.UUID, book: uuid.UUID | None = None, chapter: int | None = None, c: AsyncConnection = Depends(conn)):
+async def board(w: uuid.UUID, book: uuid.UUID | None = None, chapter: int | None = None, brief: bool = False,
+                c: AsyncConnection = Depends(conn)):
     """看板：pending = 待回收（未到期），overdue = 超期（当前章 > 计划回收章），paid = 已回收。
     当前章默认取该书（或全部书）已有章节的最大章号。"""
     await world_role(c, w)
     if chapter is None:
         chapter = await db.scalar(c, """SELECT coalesce(max(no), 0) FROM chapter WHERE world_id = :w AND deleted_at IS NULL
                                          AND (CAST(:b AS uuid) IS NULL OR book_id = :b)""", w=w, b=book) or 0
-    rs = await db.rows(c, f"""SELECT {', '.join('f.' + x for x in COLS)} FROM foreshadow f
+    sel = BRIEF_SEL if brief else ', '.join('f.' + x for x in COLS)
+    rs = await db.rows(c, f"""SELECT {sel} FROM foreshadow f
                                WHERE f.world_id = :w AND f.deleted_at IS NULL AND (CAST(:b AS uuid) IS NULL OR f.book_id = :b)
                                ORDER BY f.due_chapter NULLS LAST, f.plant_chapter NULLS LAST, f.created_at""", w=w, b=book)
     rs = [crud.norm(r) for r in await _decorate(c, w, rs)]
