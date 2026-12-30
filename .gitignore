@@ -9,3 +9,4 @@ data/
 .pytest_cache/
 *.dump
 .env.ops
+.build-stamp
