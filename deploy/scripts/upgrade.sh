@@ -16,6 +16,11 @@ case "$ONLY" in ""|app|web) ;; caddy) ONLY=web;; *) echo "--only 只能是 app �
 envv() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 VER=${NG_VERSION:-$(envv NG_VERSION)}; VER=${VER:-1.0}
 PIP=$(envv PIP_INDEX_URL); APK=$(envv APK_MIRROR); NPM=$(envv NPM_REGISTRY)
+# 版本信息：镜像里没有 .git，所以在宿主机读出来，用 --build-arg 传进去
+GIT_VER=$(git -C .. describe --tags --always --dirty 2>/dev/null || echo dev)
+GIT_SHA=$(git -C .. rev-parse --short HEAD 2>/dev/null || true)
+BUILD_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export GIT_VER GIT_SHA BUILD_AT
 
 # 新版 compose 构建要求 buildx >= 0.17；没有或太旧时改用 docker build 逐个构建（效果相同，只是缓存差一些）
 buildx_ok() { local v; v=$(docker buildx version 2>/dev/null | grep -oE 'v?[0-9]+\.[0-9]+' | head -1 | tr -d v) || return 1
@@ -42,12 +47,12 @@ need_build() { # need_build app|web -> 0 要打
 }
 build_one() { # build_one app|web
   local svc; [ "$1" = app ] && svc=app || svc=caddy
-  echo "==> 构建 $(image_of "$1")"
+  echo "==> 构建 $(image_of "$1")（版本 $GIT_VER）"
   if buildx_ok; then "${DC[@]}" build "$svc"
   else
     local b=(docker build); docker buildx version >/dev/null 2>&1 || b=(env DOCKER_BUILDKIT=0 docker build)
-    if [ "$1" = app ]; then "${b[@]}" -t "$(image_of app)" --build-arg "PIP_INDEX_URL=${PIP:-https://pypi.org/simple}" --build-arg "APK_MIRROR=$APK" ../backend
-    else "${b[@]}" -t "$(image_of web)" -f Dockerfile.caddy --build-arg "RELEASE_VERSION=$VER" --build-arg "NPM_REGISTRY=${NPM:-https://registry.npmjs.org}" ../frontend; fi
+    if [ "$1" = app ]; then "${b[@]}" -t "$(image_of app)" --build-arg "PIP_INDEX_URL=${PIP:-https://pypi.org/simple}" --build-arg "APK_MIRROR=$APK" --build-arg "GIT_VER=$GIT_VER" --build-arg "GIT_SHA=$GIT_SHA" --build-arg "BUILD_AT=$BUILD_AT" ../backend
+    else "${b[@]}" -t "$(image_of web)" -f Dockerfile.caddy --build-arg "RELEASE_VERSION=$GIT_VER" --build-arg "NPM_REGISTRY=${NPM:-https://registry.npmjs.org}" ../frontend; fi
   fi
   local f; f=$(fingerprint "$1"); [ -n "$f" ] && stamp_set "$1" "$f" || true
 }

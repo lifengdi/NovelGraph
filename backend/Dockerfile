@@ -37,6 +37,8 @@ COPY --chown=root:root gateway ./gateway
 COPY --chown=root:root ops ./ops
 COPY --chown=root:root migrations ./migrations
 COPY --chown=root:root sql ./sql
+ARG GIT_VER=dev GIT_SHA= BUILD_AT=
+ENV NG_APP_VERSION=$GIT_VER NG_GIT_SHA=$GIT_SHA NG_BUILD_AT=$BUILD_AT
 USER novel
 EXPOSE 8000 8001
 CMD ["gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-w", "2", "app.main:app", "--bind", "0.0.0.0:8000"]

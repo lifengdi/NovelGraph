@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import db, sysconf
 from ..config import get_settings
+from ..version import BUILD_AT, GIT_SHA, VERSION
 from ..deps import Principal, admin, client_ip
 from ..errors import ApiError, bad_request, not_found
 from ..security import hash_password, new_token
@@ -193,7 +194,7 @@ async def info(p: Principal = Depends(admin)):
     root = Path(get_settings().object_store_dir)
     if root.is_dir():  # shortcut: 目录遍历求和，对象很多时改成定时统计缓存
         obj = sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
-    return {"app_version": "1.0.0", "postgres": ver, "python": platform.python_version(), "users": n_users,
+    return {"app_version": VERSION, "git_sha": GIT_SHA, "build_at": BUILD_AT, "postgres": ver, "python": platform.python_version(), "users": n_users,
             "db_size_bytes": db_size, "object_store_bytes": obj, "workers_online": workers, "pgvector": vec, "db_ok": True,
             "rate_limits": {"global_per_minute": get_settings().global_rate_per_minute, "ask_per_minute": get_settings().ask_rate_per_minute,
                             "export_per_hour": get_settings().export_rate_per_hour}}

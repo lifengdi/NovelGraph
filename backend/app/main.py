@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from . import db, errors
 from .routers import auth as auth_router
+from .version import VERSION
 
 log = logging.getLogger("novelgraph")
 
@@ -24,7 +25,7 @@ async def lifespan(app: FastAPI):
     await db.dispose_all()
 
 
-app = FastAPI(title="NovelGraph", version="1.0.0", lifespan=lifespan,
+app = FastAPI(title="NovelGraph", version=VERSION, lifespan=lifespan,
               docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 errors.install(app)
 
