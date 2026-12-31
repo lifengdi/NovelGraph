@@ -143,6 +143,18 @@ function toggleField(i: Item, f: string) {
   cur.has(f) ? cur.delete(f) : cur.add(f)
   fields.value[i.idx] = [...cur]
 }
+// 预览分区的折叠状态（设定默认展开，其余默认折叠）
+const secOpen = ref({ items: true, rels: false, unparsed: false })
+const onSec = (k: keyof typeof secOpen.value, e: Event) => { secOpen.value[k] = (e.target as HTMLDetailsElement).open }
+const allSec = (v: boolean) => { secOpen.value = { items: v, rels: v, unparsed: v } }
+/** 这一行有没有可展开的内容（差异 / 相似设定）。 */
+const hasMore = (i: Item) => !i.note && (i.diffs.length > 0 || i.similar.length > 0)
+/** 展开 / 收起当前分类里所有行的差异。 */
+function expandAll(v: boolean) {
+  const s = new Set(open.value)
+  for (const i of shown.value) if (hasMore(i)) v ? s.add(i.idx) : s.delete(i.idx)
+  open.value = s
+}
 const fieldOn = (i: Item, f: string) => (fields.value[i.idx] ?? i.diffs.map((d) => d.field)).includes(f)
 const show = (v: unknown) => (v == null || v === '' ? '（空）' : Array.isArray(v) ? v.join('、') : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
@@ -197,68 +209,79 @@ async function commit() {
     <template v-if="pv">
       <div class="row" style="margin: 12px 0 6px">
         <b>预览</b><span class="small muted">格式 {{ pv.format }} · {{ pv.summary.entities }} 个设定 · {{ pv.summary.relations }} 条关系（{{ pv.summary.relations_new }} 条可写入）<template v-if="pv.summary.unparsed"> · {{ pv.summary.unparsed }} 处没认出来</template></span>
+        <span class="row" style="gap: 6px; margin-left: auto; order: 9">
+          <button class="btn sm" @click="allSec(true)">全部展开</button>
+          <button class="btn sm" @click="allSec(false)">全部折叠</button>
+        </span>
         <span v-if="pv.summary.outline?.books" class="small muted">· 含大纲：{{ pv.summary.outline.books }} 本书、{{ pv.summary.outline.volumes }} 卷、{{ pv.summary.outline.arcs }} 个分段、{{ pv.summary.outline.chapters }} 章章纲、{{ pv.summary.outline.foreshadows }} 条伏笔</span>
       </div>
-      <div class="tabs">
-        <button v-for="k in tabs" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ STATUS[k].name }} ({{ counts[k] ?? 0 }})</button>
-      </div>
-      <div class="row small" style="margin-bottom: 8px">
-        批量：
-        <button v-if="tab === 'new'" class="btn sm" @click="batch('new', 'create')">全部新建</button>
-        <button v-if="tab === 'new'" class="btn sm" @click="batch('new', 'skip')">全部跳过</button>
-        <button v-if="tab === 'duplicate'" class="btn sm" @click="batch('duplicate', 'create')">都当新设定新建</button>
-        <button v-if="tab === 'duplicate'" class="btn sm" @click="batch('duplicate', 'skip')">全部跳过</button>
-        <button v-if="tab === 'conflict' || tab === 'update'" class="btn sm" @click="batch(tab, 'merge')">全部合并</button>
-        <button v-if="tab === 'conflict' || tab === 'update'" class="btn sm" @click="batch(tab, 'skip')">全部跳过</button>
-        <button v-if="tab === 'unchanged' || tab === 'trashed'" class="btn sm" @click="batch(tab, 'skip')">全部跳过</button>
-      </div>
-      <p v-if="!shown.length" class="muted small">这一类没有条目。</p>
-      <table v-else>
-        <thead><tr><th>名称</th><th>类型</th><th>来源</th><th>说明</th><th>处理</th></tr></thead>
-        <tbody>
-          <template v-for="i in shown" :key="i.idx">
-            <tr>
-              <td><b>{{ i.name }}</b> <span :class="['pill', STATUS[i.status]?.cls]">{{ STATUS[i.status]?.name ?? i.status }}</span></td>
-              <td>{{ i.type }}</td>
-              <td class="small muted">{{ i.source?.file || i.group || '—' }}</td>
-              <td class="small">
-                <span v-if="i.note" class="muted">{{ i.note }}</span>
-                <a v-else-if="i.diffs.length || i.similar.length" href="#" @click.prevent="toggle(i)">{{ open.has(i.idx) ? '收起' : i.diffs.length ? `${i.diffs.length} 处差异` : '相似设定' }}</a>
-                <span v-else class="muted">—</span>
-              </td>
-              <td>
-                <USelect size="sm" inline :value="act(i)" :aria-label="`处理 ${i.name}`" @change="setAct(i, ($event.target as HTMLSelectElement).value)">
-                  <option v-for="(n, a) in ACT" :key="a" :value="a" :disabled="(a === 'merge' && !i.existing) || (a === 'create' && !!i.existing && i.status !== 'duplicate' && i.status !== 'new')">{{ n }}</option>
-                </USelect>
-              </td>
-            </tr>
-            <tr v-if="open.has(i.idx)">
-              <td colspan="5" style="background: var(--panel2)">
-                <div v-if="i.similar.length" class="small">疑似重复：<span v-for="s in i.similar" :key="s.id" class="pill p-warn" style="margin-right: 6px">{{ s.name }} · {{ s.score }}%</span></div>
-                <table v-if="i.diffs.length" class="small">
-                  <thead><tr><th v-if="i.existing">合并</th><th>字段</th><th>现有（v{{ i.existing?.version }}）</th><th>文件里</th></tr></thead>
-                  <tbody>
-                    <tr v-for="d in i.diffs" :key="d.field">
-                      <td v-if="i.existing"><input type="checkbox" :checked="fieldOn(i, d.field)" :disabled="act(i) !== 'merge'" :aria-label="`合并 ${d.field}`" @change="toggleField(i, d.field)" /></td>
-                      <td><code>{{ d.field }}</code></td><td>{{ show(d.old) }}</td><td style="color: var(--brand)">{{ show(d.new) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
+      <details class="imp-sec" :open="secOpen.items" @toggle="onSec('items', $event)">
+        <summary>设定（{{ pv.summary.entities }} 个）</summary>
+        <div v-if="shown.some(hasMore)" class="row small" style="float: right; gap: 6px">
+            <button class="btn sm" @click="expandAll(true)">展开全部差异</button>
+            <button class="btn sm" @click="expandAll(false)">收起全部</button>
+          </div>
+          <div class="tabs">
+          <button v-for="k in tabs" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ STATUS[k].name }} ({{ counts[k] ?? 0 }})</button>
+        </div>
+        <div class="row small" style="margin-bottom: 8px">
+          批量：
+          <button v-if="tab === 'new'" class="btn sm" @click="batch('new', 'create')">全部新建</button>
+          <button v-if="tab === 'new'" class="btn sm" @click="batch('new', 'skip')">全部跳过</button>
+          <button v-if="tab === 'duplicate'" class="btn sm" @click="batch('duplicate', 'create')">都当新设定新建</button>
+          <button v-if="tab === 'duplicate'" class="btn sm" @click="batch('duplicate', 'skip')">全部跳过</button>
+          <button v-if="tab === 'conflict' || tab === 'update'" class="btn sm" @click="batch(tab, 'merge')">全部合并</button>
+          <button v-if="tab === 'conflict' || tab === 'update'" class="btn sm" @click="batch(tab, 'skip')">全部跳过</button>
+          <button v-if="tab === 'unchanged' || tab === 'trashed'" class="btn sm" @click="batch(tab, 'skip')">全部跳过</button>
+        </div>
+        <p v-if="!shown.length" class="muted small">这一类没有条目。</p>
+        <table v-else>
+          <thead><tr><th>名称</th><th>类型</th><th>来源</th><th>说明</th><th>处理</th></tr></thead>
+          <tbody>
+            <template v-for="i in shown" :key="i.idx">
+              <tr>
+                <td><b>{{ i.name }}</b> <span :class="['pill', STATUS[i.status]?.cls]">{{ STATUS[i.status]?.name ?? i.status }}</span></td>
+                <td>{{ i.type }}</td>
+                <td class="small muted">{{ i.source?.file || i.group || '—' }}</td>
+                <td class="small">
+                  <span v-if="i.note" class="muted">{{ i.note }}</span>
+                  <a v-else-if="i.diffs.length || i.similar.length" href="#" @click.prevent="toggle(i)">{{ open.has(i.idx) ? '收起' : i.diffs.length ? `${i.diffs.length} 处差异` : '相似设定' }}</a>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td>
+                  <USelect size="sm" inline :value="act(i)" :aria-label="`处理 ${i.name}`" @change="setAct(i, ($event.target as HTMLSelectElement).value)">
+                    <option v-for="(n, a) in ACT" :key="a" :value="a" :disabled="(a === 'merge' && !i.existing) || (a === 'create' && !!i.existing && i.status !== 'duplicate' && i.status !== 'new')">{{ n }}</option>
+                  </USelect>
+                </td>
+              </tr>
+              <tr v-if="open.has(i.idx)">
+                <td colspan="5" style="background: var(--panel2)">
+                  <div v-if="i.similar.length" class="small">疑似重复：<span v-for="s in i.similar" :key="s.id" class="pill p-warn" style="margin-right: 6px">{{ s.name }} · {{ s.score }}%</span></div>
+                  <table v-if="i.diffs.length" class="small">
+                    <thead><tr><th v-if="i.existing">合并</th><th>字段</th><th>现有（v{{ i.existing?.version }}）</th><th>文件里</th></tr></thead>
+                    <tbody>
+                      <tr v-for="d in i.diffs" :key="d.field">
+                        <td v-if="i.existing"><input type="checkbox" :checked="fieldOn(i, d.field)" :disabled="act(i) !== 'merge'" :aria-label="`合并 ${d.field}`" @change="toggleField(i, d.field)" /></td>
+                        <td><code>{{ d.field }}</code></td><td>{{ show(d.old) }}</td><td style="color: var(--brand)">{{ show(d.new) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </details>
 
-      <details v-if="pv.relations.length" style="margin-top: 10px">
-        <summary class="small">关系（{{ pv.relations.length }} 条，{{ pv.summary.relations_new }} 条新增）</summary>
+      <details v-if="pv.relations.length" class="imp-sec" :open="secOpen.rels" @toggle="onSec('rels', $event)">
+        <summary>关系（{{ pv.relations.length }} 条，{{ pv.summary.relations_new }} 条新增）</summary>
         <table class="small">
           <tr v-for="(r, k) in pv.relations.slice(0, 100)" :key="k"><td>{{ r.src_name }}</td><td>{{ r.type }}</td><td>{{ r.dst_name }}</td><td>{{ r.book || '—' }}</td>
             <td><span :class="['pill', r.status === 'new' ? 'p-ok' : r.status === 'exists' ? 'p-info' : 'p-warn']">{{ r.status === 'new' ? '新增' : r.status === 'exists' ? '已存在' : '端点缺失，跳过' }}</span></td></tr>
         </table>
       </details>
-      <details v-if="pv.unparsed.length" style="margin-top: 6px">
-        <summary class="small">没认出来的内容（{{ pv.unparsed.length }} 处，不会导入）</summary>
+      <details v-if="pv.unparsed.length" class="imp-sec" :open="secOpen.unparsed" @toggle="onSec('unparsed', $event)">
+        <summary>没认出来的内容（{{ pv.unparsed.length }} 处，不会导入）</summary>
         <div v-for="(u, k) in pv.unparsed.slice(0, 50)" :key="k" class="small muted">{{ u.file }}<template v-if="u.line">:{{ u.line }}</template> {{ u.text || u.reason }}</div>
       </details>
 
@@ -273,3 +296,9 @@ async function commit() {
     <ConfirmDialog v-model:show="confirm" title="确认导入？" :content="`将新建 ${tally.create} 个、合并 ${tally.merge} 个设定，跳过 ${tally.skip} 个。整批在一个事务里写入，出错会整体回滚，并记入历史。`" ok-text="导入" :loading="busy" @ok="commit" />
   </div>
 </template>
+
+<style scoped>
+.imp-sec { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+.imp-sec[open] { padding-bottom: 12px; }
+.imp-sec > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 13px; }
+</style>

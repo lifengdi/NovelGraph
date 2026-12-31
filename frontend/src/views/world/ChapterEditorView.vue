@@ -27,6 +27,7 @@ import { buildSave, fetchChapter, NoDek, putBody, readBody, type Chapter } from 
 import { delDraft, draftKey, getDraft, getSeen, putDraft, putSeen, type Draft } from '@/components/editor/drafts'
 import { changedParas, countWords, hexToB64, renderMd } from '@/components/editor/logic'
 import { linkMentions, makeMention } from '@/components/editor/mention'
+import ChapterCreateModal from '@/components/fb/ChapterCreateModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -426,8 +427,11 @@ async function flush() {
   window.clearTimeout(t2)
   window.clearTimeout(tMax)
   tMax = undefined
+  if (dirty.value && !readonly.value) await saveDraft() // 先落本地，云端失败也不丢
+  // 正在保存时等它结束再切章：否则新写的内容不会上传，保存结果还会写到下一章的状态上。最多等 15 秒，不让断网卡住跳转
+  const until = Date.now() + 15000
+  while (saving.value && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
   if (!dirty.value || readonly.value) return
-  await saveDraft() // 先落本地，云端失败也不丢
   if (navigator.onLine) await save('auto')
 }
 const onOnline = () => {
@@ -474,6 +478,15 @@ watch(() => [world.keyState, ring.version], (n, o) => {
 // ---- 工具栏 ----
 const revShow = ref(false)
 const goto = (id: string) => router.push({ name: 'chapter-editor', params: { world: wid.value, id } })
+// 下一章：同一本书里章号比当前大的第一章（换页时 onBeforeRouteUpdate 会先保存）
+const nextCh = computed(() => {
+  const cur = ch.value
+  if (!cur) return null
+  return chapters.value.reduce<ChapterBrief | null>((a, c) => (c.book_id === cur.book_id && c.no > cur.no && (!a || c.no < a.no) ? c : a), null)
+})
+const nextTip = computed(() => (nextCh.value ? `第 ${nextCh.value.no} 章 ${nextCh.value.title ?? ''}` : '没有下一章了'))
+const goNext = () => { if (nextCh.value) void goto(nextCh.value.id) }
+const newShow = ref(false)
 const openEntity = (id: string) => router.push({ name: 'entity-detail', params: { world: wid.value, id }, query: { book: ch.value?.book_id, chapter: ch.value?.no } })
 function onRestore(text: string) {
   setMd(text)
@@ -500,9 +513,12 @@ void words
     <div v-else-if="ch" class="ed-grid">
       <div style="min-width: 0">
         <div class="ed-bar">
-          <USelect class="ed-sel" :width="isPhone ? '100%' : 340" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
+          <div class="ed-pick">
+          <USelect class="ed-sel" :width="isPhone ? undefined : 340" :value="ch.id" data-testid="ch-select" @change="goto(($event.target as HTMLSelectElement).value)">
             <option v-for="c in chapters" :key="c.id" :value="c.id">第 {{ c.no }} 章 {{ c.title }}（{{ c.word_count }} 字）</option>
           </USelect>
+          <button v-if="world.canWrite" class="btn" data-testid="new-ch-btn" @click="newShow = true">＋ 新建章节</button>
+          </div>
           <div class="ed-status">
             <span v-if="encrypted" class="lock">🔒 {{ isPhone ? '已加密' : '保存时在浏览器加密（AES-256-GCM）' }}</span>
             <span v-else class="lock off">{{ isPhone ? '明文存放' : '未加密的世界：正文明文存放，云端可检索' }}</span>
@@ -514,6 +530,7 @@ void words
             <button v-if="isCompact" class="btn" data-testid="side-btn" @click="sideShow = true">章节资料</button>
             <button class="btn" @click="revShow = true">修订历史</button>
             <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn" @click="save('manual')">{{ isPhone ? '保存' : '保存（⌘S）' }}</button>
+            <button class="btn" :disabled="!nextCh" :title="nextTip" data-testid="next-btn" @click="goNext">下一章 →</button>
           </div>
         </div>
 
@@ -529,6 +546,11 @@ void words
 
         <EditorContent :editor="editor" />
         <div v-if="!isPhone" class="muted small" style="margin-top: 6px">输入 @ 加名字可以提及设定，例如 @沈砚。提及会在保存时自动记进"出场"。停止输入 2 秒后存本机草稿，按个人偏好的间隔自动保存到云端。</div>
+        <div class="ed-foot">
+          <span class="pill" :class="stateCls">{{ stateText }}</span>
+          <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn-bottom" @click="save('manual')">保存</button>
+          <button class="btn" :disabled="!nextCh" :title="nextTip" data-testid="next-btn-bottom" @click="goNext">下一章 →</button>
+        </div>
       </div>
 
       <div v-if="!isCompact" class="card ed-side">
@@ -539,6 +561,7 @@ void words
     <UDrawer v-if="isCompact && ch" v-model:show="sideShow" :title="`第 ${ch.no} 章 · 章节资料`" :width="460">
       <ChapterSidePanel :world-id="wid" :ch="ch" :can-write="world.canWrite" :mention-ids="mentionIdsNow" :appear-ids="appearIds" :id-name="idName" :ent-type="entType" :dek-of="dekOf" :world-kv="world.keyVersion" :tick="sideTick" :siblings="chapters" @meta="onMeta" @open-entity="(id: string) => { sideShow = false; openEntity(id) }" />
     </UDrawer>
+    <ChapterCreateModal v-if="ch" v-model:show="newShow" :world-id="wid" :books="world.books" :book-id="ch.book_id" @saved="goto" />
     <MergeView v-model:show="mergeShow" v-bind="merge" @choose="onMergeChoose" />
     <RevisionsPanel v-if="ch" v-model:show="revShow" :world-id="wid" :ch="ch" :current="getMd()" :dek-of="dekOf" :can-write="world.canWrite && !readonly" @restore="onRestore" />
   </div>
@@ -550,6 +573,9 @@ void words
 .ed-side { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow: auto; padding: 14px; }
 @media (max-width: 1199px) { .ed-grid { grid-template-columns: minmax(0, 1fr); } }
 .ed-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.ed-pick { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ed-pick .btn { flex: none; white-space: nowrap; }
+.ed-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .ed-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .ed-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .editor { min-height: calc(100vh - 230px); padding: 20px 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--ng-editor-font-size, 15px); line-height: 1.9; box-sizing: border-box; }
@@ -563,7 +589,8 @@ void words
 }
 @media (max-width: 767px) {
   /* 手机：正文全宽、字号行距适合阅读；动态视口高度，软键盘弹出时不被遮挡 */
-  .ed-sel { flex: 1 1 100%; }
+  .ed-pick { flex: 1 1 100%; }
+  .ed-sel { flex: 1 1 0; min-width: 0; }
   .ed-actions { flex: 1 1 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .ed-actions::-webkit-scrollbar { display: none; }
   .ed-actions > *, .ed-actions .row { flex: none; flex-wrap: nowrap; white-space: nowrap; }
