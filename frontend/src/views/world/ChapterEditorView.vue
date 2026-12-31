@@ -478,14 +478,16 @@ watch(() => [world.keyState, ring.version], (n, o) => {
 // ---- 工具栏 ----
 const revShow = ref(false)
 const goto = (id: string) => router.push({ name: 'chapter-editor', params: { world: wid.value, id } })
-// 下一章：同一本书里章号比当前大的第一章（换页时 onBeforeRouteUpdate 会先保存）
-const nextCh = computed(() => {
+// 上一章 / 下一章：同一本书里章号最接近的一章（换页时 onBeforeRouteUpdate 会先保存）
+const near = (dir: 1 | -1) => computed(() => {
   const cur = ch.value
   if (!cur) return null
-  return chapters.value.reduce<ChapterBrief | null>((a, c) => (c.book_id === cur.book_id && c.no > cur.no && (!a || c.no < a.no) ? c : a), null)
+  return chapters.value.reduce<ChapterBrief | null>((a, c) => (c.book_id === cur.book_id && (c.no - cur.no) * dir > 0 && (!a || (a.no - c.no) * dir > 0) ? c : a), null)
 })
-const nextTip = computed(() => (nextCh.value ? `第 ${nextCh.value.no} 章 ${nextCh.value.title ?? ''}` : '没有下一章了'))
-const goNext = () => { if (nextCh.value) void goto(nextCh.value.id) }
+const prevCh = near(-1)
+const nextCh = near(1)
+const tip = (c: ChapterBrief | null, none: string) => (c ? `第 ${c.no} 章 ${c.title ?? ''}` : none)
+const go = (c: ChapterBrief | null) => { if (c) void goto(c.id) }
 const newShow = ref(false)
 const openEntity = (id: string) => router.push({ name: 'entity-detail', params: { world: wid.value, id }, query: { book: ch.value?.book_id, chapter: ch.value?.no } })
 function onRestore(text: string) {
@@ -530,7 +532,8 @@ void words
             <button v-if="isCompact" class="btn" data-testid="side-btn" @click="sideShow = true">章节资料</button>
             <button class="btn" @click="revShow = true">修订历史</button>
             <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn" @click="save('manual')">{{ isPhone ? '保存' : '保存（⌘S）' }}</button>
-            <button class="btn" :disabled="!nextCh" :title="nextTip" data-testid="next-btn" @click="goNext">下一章 →</button>
+            <button class="btn" :disabled="!prevCh" :title="tip(prevCh, '没有上一章了')" data-testid="prev-btn" @click="go(prevCh)">← 上一章</button>
+            <button class="btn" :disabled="!nextCh" :title="tip(nextCh, '没有下一章了')" data-testid="next-btn" @click="go(nextCh)">下一章 →</button>
           </div>
         </div>
 
@@ -549,7 +552,8 @@ void words
         <div class="ed-foot">
           <span class="pill" :class="stateCls">{{ stateText }}</span>
           <button class="btn pri" :disabled="readonly || saving" data-testid="save-btn-bottom" @click="save('manual')">保存</button>
-          <button class="btn" :disabled="!nextCh" :title="nextTip" data-testid="next-btn-bottom" @click="goNext">下一章 →</button>
+          <button class="btn" :disabled="!prevCh" :title="tip(prevCh, '没有上一章了')" data-testid="prev-btn-bottom" @click="go(prevCh)">← 上一章</button>
+          <button class="btn" :disabled="!nextCh" :title="tip(nextCh, '没有下一章了')" data-testid="next-btn-bottom" @click="go(nextCh)">下一章 →</button>
         </div>
       </div>
 
