@@ -2,10 +2,16 @@
 // 世界首页：对照 demo index.html #p-home、app1.js stats/recent/todo、app9.js notices。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import NewBookModal from '@/components/NewBookModal.vue'
+import { useCan } from '@/composables/useCan'
+import { useColumnWidths, type ResizableCol } from '@/composables/useColumnWidths'
+import type { Book } from '@/api/types'
 
 interface Dash {
   world: { id: string; name: string; description: string | null; genre: string | null; key_version: number; encrypt_body: boolean }
@@ -89,6 +95,58 @@ function dismissGuide() {
   guideOff.value = true
   localStorage.setItem('ng_guide_off_' + wid.value, '1')
 }
+// ---- 书目：列宽可拖动（记在本机），简介只显示开头一段，点「展开」看全文；可编辑、删除 ----
+const { write: canWrite } = useCan()
+const msg = useMessage()
+const SUMMARY_MAX = 60
+const bookCols = computed<ResizableCol[]>(() => [
+  { key: 'seq', name: '#', w: 56 }, { key: 'name', name: '书名', w: 200 }, { key: 'n', name: '章节', w: 72 },
+  { key: 'words', name: '字数', w: 96 }, { key: 'edited', name: '最近编辑', w: 120 }, { key: 'summary', name: '简介', w: 360 },
+  ...(canWrite.value ? [{ key: 'act', name: '操作', w: 120 }] : []),
+])
+const bw = useColumnWidths(bookCols, () => 'ng_home_book_cols', 'summary', 'bookTable')
+const openSummary = ref(new Set<string>())
+const cut = (s: string | null) => !!s && s.length > SUMMARY_MAX
+const shortSummary = (b: Dash['books'][number]) => (b.summary && !openSummary.value.has(b.id) && cut(b.summary) ? b.summary.slice(0, SUMMARY_MAX).trimEnd() + '…' : b.summary)
+function toggleSummary(id: string) {
+  const s = new Set(openSummary.value)
+  if (s.has(id)) s.delete(id)
+  else s.add(id)
+  openSummary.value = s
+}
+const fmtWords = (n: number) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n))
+
+const editing = ref<Book | null>(null)
+const showEdit = computed({ get: () => !!editing.value, set: (v) => { if (!v) editing.value = null } })
+function editBook(id: string) {
+  const b = world.books.find((x) => x.id === id)
+  if (b) editing.value = b
+  else msg.warning('书单已变化，请刷新后再试')
+}
+const delTarget = ref<Dash['books'][number] | null>(null)
+const delName = ref('')
+const delBusy = ref(false)
+const showDel = computed({ get: () => !!delTarget.value, set: (v) => { if (!v) delTarget.value = null } })
+function askDelete(b: Dash['books'][number]) {
+  delName.value = ''
+  delTarget.value = b
+}
+async function doDelete() {
+  const b = delTarget.value
+  if (!b) return
+  delBusy.value = true
+  try {
+    const r = await world.deleteBook(b.id)
+    msg.success(r.chapters ? `已删除《${b.name}》，${r.chapters} 章一起放进了回收站` : `已删除《${b.name}》`)
+    delTarget.value = null
+    await load()
+  } catch (e) {
+    msg.error((e as Error).message || '删除失败')
+  } finally {
+    delBusy.value = false
+  }
+}
+
 const keyText = computed(
   () => ({ ready: '已解锁，可读写正文', plain: '本世界未开启正文加密', locked: '加密口令未解锁', waiting_owner: '等待所有者授权正文', loading: '正在取世界密钥…', verify_owner: '等待核对所有者安全码', owner_changed: '所有者安全码变化，已拦截', error: '密钥处理失败', idle: '' })[world.keyState],
 )
@@ -159,17 +217,32 @@ const keyText = computed(
       <div class="card" style="margin-top: 14px">
         <h3>书目</h3>
         <EmptyState v-if="!d.books.length" title="还没有书" hint="用顶部「＋ 新建 → 书」创建。" />
-        <div v-else class="tbl-wrap"><table>
-          <tr><th>#</th><th>书名</th><th>章节</th><th>字数</th><th>最近编辑</th><th>简介</th></tr>
-          <tr v-for="b in d.books" :key="b.id" class="click" @click="world.selectBook(b.id)">
-            <td>{{ b.seq }}</td>
-            <td><b>《{{ b.name }}》</b> <span v-if="world.bookId === b.id" class="pill p-ok">当前</span></td>
-            <td>{{ b.n_chapters }}</td>
-            <td>{{ b.words }}</td>
-            <td class="small">{{ b.last_edited ? when(b.last_edited) : '—' }}</td>
-            <td class="muted small">{{ b.summary }}</td>
-          </tr>
-        </table></div>
+        <template v-else>
+          <div class="row muted small" style="margin: -4px 0 6px">点一行设为当前书；拖表头右边缘可调列宽，双击恢复<button v-if="bw.customized.value" class="btn sm" style="margin-left: auto" @click="bw.resetWidths">重置列宽</button></div>
+          <div class="tbl-wrap"><table ref="bookTable" class="rs-table" :style="{ width: bw.tableWidth.value }" data-test="book-table">
+            <colgroup><col v-for="c in bookCols" :key="c.key" :style="bw.colStyle(c)" /></colgroup>
+            <tr>
+              <th v-for="(c, i) in bookCols" :key="c.key" :title="c.name">
+                {{ c.name }}
+                <span class="rs-grip" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="`调整「${c.name}」列宽`" @pointerdown="bw.startDrag($event, i)" @dblclick="bw.setWidth(c.key, null)" @keydown.left.prevent="bw.nudge($event, c.key, -10)" @keydown.right.prevent="bw.nudge($event, c.key, 10)" />
+              </th>
+            </tr>
+            <tr v-for="b in d.books" :key="b.id" class="click" @click="world.selectBook(b.id)">
+              <td>{{ b.seq }}</td>
+              <td><b>《{{ b.name }}》</b> <span v-if="world.bookId === b.id" class="pill p-ok">当前</span></td>
+              <td>{{ b.n_chapters }}</td>
+              <td>{{ fmtWords(b.words) }}</td>
+              <td class="small">{{ b.last_edited ? when(b.last_edited) : '—' }}</td>
+              <td class="muted small" style="white-space: pre-wrap">{{ shortSummary(b) || '—' }}<a v-if="cut(b.summary)" href="#" style="margin-left: 4px; white-space: nowrap" @click.prevent.stop="toggleSummary(b.id)">{{ openSummary.has(b.id) ? '收起' : '展开' }}</a></td>
+              <td v-if="canWrite" @click.stop>
+                <div class="row" style="gap: 6px; flex-wrap: nowrap">
+                  <button class="btn sm" @click="editBook(b.id)">编辑</button>
+                  <button class="btn sm" style="color: var(--err)" @click="askDelete(b)">删除</button>
+                </div>
+              </td>
+            </tr>
+          </table></div>
+        </template>
       </div>
       <div class="card" style="margin-top: 14px" v-if="Object.keys(d.stats.entities_by_type).length">
         <h3>设定分布</h3>
@@ -178,6 +251,12 @@ const keyText = computed(
         </div>
       </div>
     </template>
+    <NewBookModal v-model:show="showEdit" :book="editing" @saved="load" />
+    <ConfirmDialog v-model:show="showDel" :title="`删除《${delTarget?.name ?? ''}》？`" ok-text="删除" danger :loading="delBusy" :ok-disabled="!!delTarget?.n_chapters && delName.trim() !== delTarget?.name" @ok="doDelete">
+      <p v-if="delTarget?.n_chapters" class="muted">书里的 {{ delTarget.n_chapters }} 章（{{ fmtWords(delTarget.words) }} 字）会一起放进回收站，30 天内可以在回收站整本恢复，之后自动彻底删除。</p>
+      <p v-else class="muted">这本书还没有章节。删除后 30 天内可以在回收站恢复。</p>
+      <label v-if="delTarget?.n_chapters" class="field"><span>输入书名确认</span><input v-model="delName" class="input" :placeholder="delTarget.name" @keydown.enter.prevent="delName.trim() === delTarget.name && doDelete()" /></label>
+    </ConfirmDialog>
   </div>
 </template>
 

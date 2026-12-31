@@ -10,8 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .. import crud, db
 from ..deps import conn, require_role, version_header, world_role
-from ..errors import not_found
-from ..errors import bad_request
+from ..errors import bad_request, not_found
 
 router = APIRouter(tags=["books"])
 
@@ -90,12 +89,26 @@ async def update_book(w: uuid.UUID, bid: uuid.UUID, body: BookPatch, version: in
 
 @router.delete("/worlds/{w}/books/{bid}")
 async def delete_book(w: uuid.UUID, bid: uuid.UUID, if_match: str | None = Header(None), c: AsyncConnection = Depends(conn)):
+    """软删除书，书里的章节一起进回收站（deleted_at 与书相同，恢复书时据此一起恢复）。"""
     await require_role(c, w, "editor")
     await crud.soft_delete(c, BOOK, w, bid, crud.if_match(if_match))
-    return {"ok": True}
+    n = await db.execute(c, """UPDATE chapter SET deleted_at = (SELECT deleted_at FROM book WHERE id = :b)
+                                WHERE world_id = :w AND book_id = :b AND deleted_at IS NULL""", w=w, b=bid)
+    return {"ok": True, "chapters": n}
+
+
+async def restore_book_row(c: AsyncConnection, w: uuid.UUID, bid: uuid.UUID) -> dict:
+    """恢复书，以及和书同一时刻进回收站的章节（之前单独删掉的章节不动）。"""
+    at = await db.scalar(c, "SELECT deleted_at FROM book WHERE world_id = :w AND id = :b AND deleted_at IS NOT NULL", w=w, b=bid)
+    if at is None:
+        raise not_found("回收站里的书")
+    row = await crud.restore(c, BOOK, w, bid)
+    row["chapters_restored"] = await db.execute(c, "UPDATE chapter SET deleted_at = NULL WHERE world_id = :w AND book_id = :b AND deleted_at = :t",
+                                                w=w, b=bid, t=at)
+    return row
 
 
 @router.post("/worlds/{w}/books/{bid}/restore")
 async def restore_book(w: uuid.UUID, bid: uuid.UUID, c: AsyncConnection = Depends(conn)):
     await require_role(c, w, "editor")
-    return await crud.restore(c, BOOK, w, bid)
+    return await restore_book_row(c, w, bid)

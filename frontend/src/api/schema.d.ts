@@ -112,6 +112,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/backups/{bid}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Backup
+         * @description 下载备份文件（pg_dump -Fc；配置了 age 时是 .age 密文）。文件里正文仍是密文。
+         */
+        get: operations["download_backup_api_v1_admin_backups__bid__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backups/{bid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Backup
+         * @description 删除备份记录和文件。进行中的备份、正被恢复使用的备份不能删。审计由数据库函数写（admin.backup_delete）。
+         */
+        delete: operations["delete_backup_api_v1_admin_backups__bid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/backups/{bid}/restore": {
         parameters: {
             query?: never;
@@ -722,9 +762,31 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description 只有带有效邀请才能注册（系统设置 allow_register 打开时可以不带邀请）。注册后用 /invite/{token}/accept 加入世界。
+         * @description 只有带有效邀请才能注册（系统设置 allow_register 打开时可以不带邀请）。
+         *     带邀请时在同一流程里接受邀请（消耗令牌，G5），返回 world_id；邀请在注册过程中被别人抢先用掉则撤销新账号并返回 410。
          */
         post: operations["register_api_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/keypair/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable Keypair
+         * @description 删除私钥密文，以后登录不用再解锁。前提：你在任何加密世界里都没有正文密钥（否则会永远读不了那些正文）。
+         *     公钥保留（只增不改，用于验旧签名）。以后可以重新设置加密口令（新的密钥对）。
+         */
+        post: operations["disable_keypair_api_v1_me_keypair_disable_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -761,7 +823,10 @@ export interface paths {
         /** Update Book */
         put: operations["update_book_api_v1_worlds__w__books__bid__put"];
         post?: never;
-        /** Delete Book */
+        /**
+         * Delete Book
+         * @description 软删除书，书里的章节一起进回收站（deleted_at 与书相同，恢复书时据此一起恢复）。
+         */
         delete: operations["delete_book_api_v1_worlds__w__books__bid__delete"];
         options?: never;
         head?: never;
@@ -795,6 +860,7 @@ export interface paths {
         /**
          * List Chapters
          * @description 不含正文（正文很大，单独 GET /chapters/{id}）。
+         *     fields=brief：只返回短字段和章纲/钩子预览；paged=1：返回 {items, total, limit, offset}，供分页；q：按标题或章号筛选。
          */
         get: operations["list_chapters_api_v1_worlds__w__chapters_get"];
         put?: never;
@@ -921,7 +987,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Entities */
+        /**
+         * List Entities
+         * @description fields=brief：不返回 profile（长篇小传）、secret、attrs，简介只给前 120 字（summary 仍是原字段名，因为列表不会回写）。
+         */
         get: operations["list_entities_api_v1_worlds__w__entities_get"];
         put?: never;
         /** Post Entity */
@@ -1461,6 +1530,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worlds/{w}/import/{job}/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Parse
+         * @description 不等 cron，立即解析排队中的导入任务；已经在解析或解析完的原样返回。
+         */
+        post: operations["import_parse_api_v1_worlds__w__import__job__parse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worlds/{w}/import/{job}": {
         parameters: {
             query?: never;
@@ -1573,7 +1662,10 @@ export interface paths {
         /** List Maps */
         get: operations["list_maps_api_v1_worlds__w__maps_get"];
         put?: never;
-        /** Create Map */
+        /**
+         * Create Map
+         * @description 上传底图，或不传文件建一张空白画布（宽高按 width/height，默认 2000×1400 像素坐标）。
+         */
         post: operations["create_map_api_v1_worlds__w__maps_post"];
         delete?: never;
         options?: never;
@@ -1851,6 +1943,7 @@ export interface paths {
         /**
          * Outline Tree
          * @description 书 → 卷 → 分段 → 章。每卷附带"埋下"（plant_chapter 落在本卷）与"回收"（payoff 节点或回收事件所在章落在本卷）的伏笔。
+         *     brief=1：章只给章纲/钩子前 120 字预览（outline_preview / hook_preview），分段简介同理（summary_preview）；完整内容按需取。
          */
         get: operations["outline_tree_api_v1_worlds__w__outline_get"];
         put?: never;
@@ -2565,8 +2658,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Context */
+        /**
+         * Context
+         * @description 抽取/同步用上下文：实体名单（含 version，供 base_versions）、本章前人物状态、名单内有效关系（含 version）、地图层、世界设置。
+         */
         get: operations["context_api_v1_worker_worlds__w__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/worlds/{w}/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entities By Ids
+         * @description 实体详情（summary、attrs、aliases、type、tags、version），供 embed_entities / classify / ooc_check / dedup。
+         */
+        get: operations["entities_by_ids_api_v1_worker_worlds__w__entities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3041,6 +3157,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worlds/{w}/decrypt/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decrypt Begin */
+        post: operations["decrypt_begin_api_v1_worlds__w__decrypt_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/decrypt/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decrypt Cancel */
+        post: operations["decrypt_cancel_api_v1_worlds__w__decrypt_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/decrypt/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decrypt Finish */
+        post: operations["decrypt_finish_api_v1_worlds__w__decrypt_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/decrypt/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Decrypt Todo
+         * @description 还剩哪些密文没转成明文（断点续做）。
+         */
+        get: operations["decrypt_todo_api_v1_worlds__w__decrypt_todo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/decrypt/cipher/{kind}/{a}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Decrypt Get Cipher
+         * @description 取单个密文给浏览器解密：kind = chapter（a=章节 id，含已删除的）/ revision（a=章节 id，b=版本）/ event / state（a=实体 id，b=章节 id）。
+         */
+        get: operations["decrypt_get_cipher_api_v1_worlds__w__decrypt_cipher__kind___a__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/{w}/decrypt/{kind}/{a}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decrypt Put Plain
+         * @description 写回明文：chapter（含已删除章节，正文与版本号不变以外只换存储形式）/ revision / event（AI 摘要并入 summary）/ state（并入 note）。
+         */
+        put: operations["decrypt_put_plain_api_v1_worlds__w__decrypt__kind___a__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -3141,11 +3368,18 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: string | null;
+            /** File */
+            file?: string | null;
             /**
-             * File
-             * Format: binary
+             * Width
+             * @default 2000
              */
-            file: string;
+            width: number;
+            /**
+             * Height
+             * @default 1400
+             */
+            height: number;
         };
         /** Body_replace_image_api_v1_worlds__w__maps__lid__image_put */
         Body_replace_image_api_v1_worlds__w__maps__lid__image_put: {
@@ -3280,6 +3514,13 @@ export interface components {
         ClaimIn: {
             /** Kinds */
             kinds?: string[] | null;
+            /**
+             * Skip
+             * @default {}
+             */
+            skip: {
+                [key: string]: string[];
+            };
         };
         /** CommitIn */
         CommitIn: {
@@ -3776,6 +4017,15 @@ export interface components {
             /** Types */
             types?: string[] | null;
         };
+        /** PlainIn */
+        PlainIn: {
+            /** Text */
+            text: string;
+            /** Body Hash */
+            body_hash?: string | null;
+            /** Word Count */
+            word_count?: number | null;
+        };
         /** Prefs */
         Prefs: {
             /** Theme */
@@ -3792,6 +4042,8 @@ export interface components {
             shortcuts?: {
                 [key: string]: string;
             } | null;
+            /** No Encryption */
+            no_encryption?: boolean | null;
         };
         /** Profile */
         Profile: {
@@ -3855,7 +4107,10 @@ export interface components {
         };
         /** RegisterIn */
         RegisterIn: {
-            /** Invite Token */
+            /**
+             * Invite Token
+             * @default
+             */
             invite_token: string;
             /** Username */
             username: string;
@@ -4272,7 +4527,7 @@ export interface components {
             /** Name */
             name: string;
             /** Chapters */
-            chapters: (number | null)[];
+            chapters?: (number | null)[] | null;
             /** Map Note */
             map_note?: string | null;
             /** Realm Note */
@@ -4640,6 +4895,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    download_backup_api_v1_admin_backups__bid__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_backup_api_v1_admin_backups__bid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5927,6 +6244,39 @@ export interface operations {
             };
         };
     };
+    disable_keypair_api_v1_me_keypair_disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_books_api_v1_worlds__w__books_get: {
         parameters: {
             query?: never;
@@ -6136,6 +6486,9 @@ export interface operations {
                 volume?: number | null;
                 limit?: number;
                 offset?: number;
+                fields?: string;
+                q?: string | null;
+                paged?: boolean;
             };
             header?: never;
             path: {
@@ -6518,6 +6871,7 @@ export interface operations {
                 q?: string | null;
                 limit?: number;
                 after?: string | null;
+                fields?: string;
             };
             header?: never;
             path: {
@@ -7276,6 +7630,7 @@ export interface operations {
                 status?: string | null;
                 book?: string | null;
                 entity?: string | null;
+                brief?: boolean;
             };
             header?: never;
             path: {
@@ -7345,6 +7700,7 @@ export interface operations {
             query?: {
                 book?: string | null;
                 chapter?: number | null;
+                brief?: boolean;
             };
             header?: never;
             path: {
@@ -8047,6 +8403,38 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["Body_upload_import_api_v1_worlds__w__import_post"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_parse_api_v1_worlds__w__import__job__parse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -9141,6 +9529,7 @@ export interface operations {
         parameters: {
             query?: {
                 book?: string | null;
+                brief?: boolean;
             };
             header?: never;
             path: {
@@ -10856,6 +11245,42 @@ export interface operations {
             };
         };
     };
+    entities_by_ids_api_v1_worker_worlds__w__entities_get: {
+        parameters: {
+            query?: {
+                /** @description 逗号分隔的实体 id，最多 200 个 */
+                ids?: string;
+            };
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retrieve_api_v1_worker_worlds__w__retrieve_post: {
         parameters: {
             query?: never;
@@ -11921,6 +12346,204 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_begin_api_v1_worlds__w__decrypt_begin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_cancel_api_v1_worlds__w__decrypt_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_finish_api_v1_worlds__w__decrypt_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_todo_api_v1_worlds__w__decrypt_todo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                w: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_get_cipher_api_v1_worlds__w__decrypt_cipher__kind___a__get: {
+        parameters: {
+            query?: {
+                b?: string | null;
+            };
+            header?: never;
+            path: {
+                w: string;
+                kind: string;
+                a: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decrypt_put_plain_api_v1_worlds__w__decrypt__kind___a__put: {
+        parameters: {
+            query?: {
+                b?: string | null;
+            };
+            header?: never;
+            path: {
+                w: string;
+                kind: string;
+                a: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlainIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

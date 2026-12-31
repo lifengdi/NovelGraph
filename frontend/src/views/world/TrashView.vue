@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 回收站（演示页 app11.js drawTrash）：30 天内软删除的实体、关系、章节、伏笔、地图要素；编辑者可恢复，所有者可彻底删除。
+// 回收站（演示页 app11.js drawTrash）：30 天内软删除的书（连同书里的章节）、实体、关系、章节、伏笔、地图要素；编辑者可恢复，所有者可彻底删除。
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
@@ -11,7 +11,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { errText, fmtTime } from '@/components/fd/E/util'
 
 interface TrashRow { kind: string; id: string; label: string | null; note: string | null; deleted_at: string; days_left: number }
-const KIND: Record<string, string> = { entity: '设定', relation: '关系', chapter: '章节', foreshadow: '伏笔', map_feature: '地图要素' }
+const KIND: Record<string, string> = { book: '书', entity: '设定', relation: '关系', chapter: '章节', foreshadow: '伏笔', map_feature: '地图要素' }
 
 const world = useWorldStore()
 const { write: canWrite, owner: isOwner } = useCan()
@@ -48,9 +48,11 @@ async function load() {
 async function restore(r: TrashRow) {
   busy.value = key(r)
   try {
-    await api.post(`/worlds/${wid()}/trash/${r.kind}/${r.id}/restore`)
-    msg.success(`已恢复「${r.label ?? ''}」`)
+    const res = await api.post<{ object?: { chapters_restored?: number } }>(`/worlds/${wid()}/trash/${r.kind}/${r.id}/restore`)
+    const n = res.object?.chapters_restored
+    msg.success(`已恢复「${r.label ?? ''}」${n ? `，连同 ${n} 章` : ''}`)
     rows.value = rows.value.filter((x) => key(x) !== key(r))
+    if (r.kind === 'book') await world.loadBooks(wid()).catch(() => undefined) // 顶栏的书切换里重新出现
   } catch (e) {
     msg.error(errText(e))
   } finally {

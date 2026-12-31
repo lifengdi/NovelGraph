@@ -6,9 +6,10 @@ import AdminFrame from '@/components/fd/D/AdminFrame.vue'
 import RestoreDialog from '@/components/fd/D/RestoreDialog.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { errText, fmtBytes, fmtTime } from '@/components/fd/D/util'
 
-interface B { id: string; kind: 'backup' | 'restore'; status: string; size_bytes: number | null; error: string | null; created_at: string; result_key: string | null; params: { target_db?: string; manual?: boolean; scheduled?: boolean } | null }
+interface B { id: string; kind: 'backup' | 'restore'; status: string; size_bytes: number | null; error: string | null; created_at: string; result_key: string | null; has_file?: boolean; params: { target_db?: string; manual?: boolean; scheduled?: boolean } | null }
 const msg = useMessage()
 const rows = ref<B[]>([])
 const siteName = ref('NovelGraph')
@@ -68,6 +69,29 @@ async function restore(db: string) {
     busy.value = false
   }
 }
+// 下载：直接走浏览器下载（带 cookie）；删除：二次确认，删记录和文件
+const downloadUrl = (b: B) => `/api/v1/admin/backups/${b.id}/download`
+const hasFile = (b: B) => b.kind === 'backup' && b.status === 'done' && !!b.has_file
+const inUse = (b: B) => rows.value.some((r) => r.kind === 'restore' && (r.status === 'queued' || r.status === 'running') && (r.params as { backup_id?: string } | null)?.backup_id === b.id)
+const canDelete = (b: B) => b.kind === 'backup' && (b.status === 'done' || b.status === 'failed') && !inUse(b)
+const delTarget = ref<B | null>(null)
+const showDel = computed({ get: () => !!delTarget.value, set: (v) => !v && (delTarget.value = null) })
+async function doDelete() {
+  const b = delTarget.value
+  if (!b) return
+  busy.value = true
+  try {
+    await api.del(`/admin/backups/${b.id}`)
+    msg.success('已删除备份')
+    delTarget.value = null
+    await load()
+  } catch (e) {
+    msg.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
 onMounted(async () => {
   await Promise.all([load(), loadSite().catch(() => {})])
 })
@@ -98,13 +122,19 @@ onMounted(async () => {
             </td>
             <td class="small">{{ b.kind === 'backup' && b.result_key ? (b.result_key.endsWith('.age') ? '是' : '否') : '' }}</td>
             <td><div class="row">
+              <a v-if="hasFile(b)" class="btn sm" style="text-decoration: none" :href="downloadUrl(b)" download>下载</a>
               <button v-if="b.kind === 'backup' && b.status === 'done'" class="btn sm" @click="((restoreErr = ''), (target = b))">恢复到新库</button>
+              <button v-if="canDelete(b)" class="btn sm" style="color: var(--err)" :disabled="busy" @click="delTarget = b">删除</button>
+              <span v-else-if="b.kind === 'backup' && inUse(b)" class="small muted">恢复中，暂不能删</span>
             </div></td>
           </tr>
         </tbody>
       </table>
-      <p class="small muted">恢复不会覆盖当前库：先恢复到新库，校验通过后，再把 DATABASE_URL 切过去。</p>
+      <p class="small muted">恢复不会覆盖当前库：先恢复到新库，校验通过后，再把 DATABASE_URL 切过去。下载的文件是 pg_dump 自定义格式（配置了 age 时是 .age 密文），可以用 pg_restore 还原；文件里正文仍是密文，但设定、大纲等是明文，请妥善保管。</p>
     </div>
+    <ConfirmDialog v-model:show="showDel" title="删除这个备份？" ok-text="删除" danger :loading="busy" @ok="doDelete">
+      <p class="muted">{{ delTarget ? fmtTime(delTarget.created_at) : '' }} 的备份<template v-if="delTarget?.size_bytes">（{{ fmtBytes(delTarget.size_bytes) }}）</template>会连同文件一起删除，不能撤销。</p>
+    </ConfirmDialog>
     <RestoreDialog v-model:show="showRestore" :label="target ? fmtTime(target.created_at) : ''" :site-name="siteName" :busy="busy" :error="restoreErr" @ok="restore" />
   </AdminFrame>
 </template>

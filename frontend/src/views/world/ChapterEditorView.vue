@@ -499,6 +499,8 @@ function onRestore(text: string) {
 function onMeta(row: Chapter) {
   if (!ch.value) return
   ch.value = { ...ch.value, ...pickMeta(row), version: row.version }
+  // 顶部章节下拉、上一章 / 下一章提示用的是章节摘要列表：改名后同步
+  chapters.value = chapters.value.map((c) => (c.id === row.id ? { ...c, title: row.title, no: row.no } : c))
   sideTick.value++
 }
 const words = computed(() => (dirty.value || ch.value ? countWords(getMd()) : 0))

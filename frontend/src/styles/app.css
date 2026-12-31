@@ -268,3 +268,9 @@ input[type="file"]::file-selector-button:hover { background: var(--panel2); bord
 /* 切页过程中只高亮刚点的那一项 */
 .nav.has-pending a.router-link-active:not(.pending) { background: none; color: inherit; }
 .nav.has-pending a.router-link-active:not(.pending):hover { background: var(--side-hover); }
+/* 列宽可拖动的表格（composables/useColumnWidths） */
+.rs-table { display: table; table-layout: fixed; }
+.rs-table th, .rs-table td { white-space: normal; overflow-wrap: anywhere; }
+.rs-table th { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; user-select: none; border-right: 1px solid var(--line); }
+.rs-grip:hover, .rs-grip:focus-visible, .rs-grip.on { border-right: 3px solid var(--brand); outline: none; }

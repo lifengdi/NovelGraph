@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import db, sysconf
+from .. import db, storage, sysconf
 from ..config import get_settings
 from ..version import BUILD_AT, GIT_SHA, VERSION
 from ..deps import Principal, admin, client_ip
@@ -145,8 +145,11 @@ async def audit_log(q: str = "", user: str | None = None, action: str | None = N
 async def backups(p: Principal = Depends(admin)):
     # 策略 job_admin_read：管理员可读全部 backup/restore 任务
     async with db.tx("auth", p.user_id) as c:
-        return await db.rows(c, """SELECT id, kind, status, size_bytes, error, created_at, result_key, params FROM job
-                                   WHERE kind IN ('backup','restore') ORDER BY created_at DESC LIMIT 30""")
+        rs = await db.rows(c, """SELECT id, kind, status, size_bytes, error, created_at, result_key, params FROM job
+                                 WHERE kind IN ('backup','restore') ORDER BY created_at DESC LIMIT 30""")
+    for r in rs:  # 界面据此决定显示不显示「下载」
+        r["has_file"] = r["kind"] == "backup" and r["status"] == "done" and bool(r["result_key"]) and storage.exists(r["result_key"])
+    return rs
 
 
 @router.post("/backups")
@@ -156,6 +159,43 @@ async def backup_now(request: Request, p: Principal = Depends(admin)):
         await db.execute(c, "INSERT INTO job (id, kind, created_by) VALUES (:id, 'backup', :u)", id=jid, u=p.user_id)
         await _audit(c, "backup_request", str(jid), request)
     return {"job_id": str(jid)}
+
+
+async def _backup_job(c, bid: uuid.UUID) -> dict:
+    j = await db.one(c, "SELECT id, status, result_key, created_at FROM job WHERE id = :id AND kind = 'backup'", id=bid)
+    if not j:
+        raise not_found("备份")
+    return j
+
+
+@router.get("/backups/{bid}/download")
+async def download_backup(bid: uuid.UUID, request: Request, p: Principal = Depends(admin)):
+    """下载备份文件（pg_dump -Fc；配置了 age 时是 .age 密文）。文件里正文仍是密文。"""
+    async with db.tx("auth", p.user_id) as c:
+        j = await _backup_job(c, bid)
+        if j["status"] != "done" or not j["result_key"] or not storage.exists(j["result_key"]):
+            raise ApiError(409, "invalid_state", "这个备份没有可下载的文件（未成功或文件已被清理）")
+        await _audit(c, "backup_download", str(bid), request)
+    key = j["result_key"]
+    name = f"novelgraph-backup-{j['created_at'].astimezone().strftime('%Y%m%d-%H%M%S')}" + (".dump.age" if key.endswith(".age") else ".dump")
+    return StreamingResponse(storage.stream(key), media_type="application/octet-stream",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@router.delete("/backups/{bid}")
+async def delete_backup(bid: uuid.UUID, p: Principal = Depends(admin)):
+    """删除备份记录和文件。进行中的备份、正被恢复使用的备份不能删。审计由数据库函数写（admin.backup_delete）。"""
+    async with db.tx("auth", p.user_id) as c:
+        j = await _backup_job(c, bid)
+        if j["status"] not in ("done", "failed"):
+            raise ApiError(409, "invalid_state", "备份还在排队或进行中，结束后才能删除")
+        if await db.scalar(c, "SELECT 1 FROM job WHERE kind = 'restore' AND status IN ('queued','running') AND params->>'backup_id' = :b",
+                           b=str(bid)):
+            raise ApiError(409, "invalid_state", "有一个用这个备份的恢复任务还没结束，结束后才能删除")
+        key = await db.scalar(c, "SELECT admin_delete_backup(:id)", id=bid)
+    if key:
+        storage.delete(key)  # 提交后再删文件：删文件失败最多留下一个孤儿文件，不会出现记录在、文件没了
+    return {"ok": True}
 
 
 class RestoreIn(BaseModel):

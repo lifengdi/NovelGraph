@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 章节编辑右侧栏（对照 demo app5.js renderEdPanel / editChOutline）：本章 / 本卷 / 总纲 / 人物 / 伏笔，都能就地编辑。
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, ApiError } from '@/api/client'
 import InlineText from '@/components/ui/InlineText.vue'
@@ -111,6 +111,36 @@ async function saveCh() {
     emit('meta', row)
     editing.value = null
     msg.success('章纲已保存')
+  } catch (e) {
+    fail(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 章节改名：就地编辑，沿用原接口与 If-Match，只替换 title。Enter 保存，Esc 取消。 */
+const renaming = ref(false)
+const titleDraft = ref('')
+const titleInput = ref<HTMLInputElement | null>(null)
+function startRename() {
+  titleDraft.value = props.ch.title ?? ''
+  renaming.value = true
+  void nextTick(() => { titleInput.value?.focus(); titleInput.value?.select() })
+}
+watch(() => props.ch.id, () => (renaming.value = false))
+async function saveTitle() {
+  const c = props.ch
+  const title = titleDraft.value.trim()
+  if (title === (c.title ?? '')) return void (renaming.value = false)
+  busy.value = true
+  try {
+    const row = await api.put<Chapter>(`/worlds/${props.worldId}/chapters/${c.id}`, {
+      title, outline: c.outline ?? '', hook: c.hook || null, requirements: c.requirements ?? [],
+      target_words: c.target_words ?? null, pov_entity: c.pov_entity,
+    }, { version: c.version })
+    emit('meta', row)
+    renaming.value = false
+    msg.success('章节名已保存')
   } catch (e) {
     fail(e)
   } finally {
@@ -294,6 +324,19 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
 
     <!-- 本章 -->
     <div v-if="tab === '本章'">
+      <div class="ch-head" data-testid="side-ch-title">
+        <template v-if="!renaming">
+          <span class="ch-no">第 {{ ch.no }} 章</span>
+          <b class="ch-name" :class="{ muted: !ch.title }" :title="ch.title ?? ''">{{ ch.title || '（未命名）' }}</b>
+          <button v-if="canWrite" class="btn sm" data-testid="rename-ch-btn" @click="startRename">改名</button>
+        </template>
+        <form v-else class="ch-rename" @submit.prevent="saveTitle">
+          <span class="ch-no">第 {{ ch.no }} 章</span>
+          <input ref="titleInput" v-model="titleDraft" class="input" maxlength="200" placeholder="章节名" aria-label="章节名" :disabled="busy" @keydown.esc.prevent="renaming = false" />
+          <button class="btn pri sm" :disabled="busy">保存</button>
+          <button type="button" class="btn sm" :disabled="busy" @click="renaming = false">取消</button>
+        </form>
+      </div>
       <div class="small muted">{{ vol ? `第${vol.seq}卷《${vol.name}》` : '（本章不在任何卷里）' }}{{ arc ? ` · 第 ${arc.chapters[0]}–${arc.chapters[1] ?? '…'} 章「${arc.name}」` : '' }}</div>
       <template v-if="editing !== 'ch'">
         <InlineText label="章纲" :model-value="ch.outline" :can-edit="canWrite" :save="saveOutline" :markdown="false" style="margin-top: 8px" />
@@ -423,3 +466,11 @@ const tabs = computed<[string, string][]>(() => [['本章', '本章'], ['本卷'
     </div>
   </div>
 </template>
+
+<style scoped>
+.ch-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.ch-head .ch-no { flex: none; color: var(--muted); font-size: 13px; }
+.ch-head .ch-name { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-rename { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.ch-rename .input { flex: 1; min-width: 0; }
+</style>

@@ -188,6 +188,34 @@ export const useWorldStore = defineStore('world', () => {
     return b
   }
 
+  /** 改书名、顺序、简介（If-Match 当前版本；冲突时 client 弹合并提示）。 */
+  async function updateBook(id: string, patch: { name?: string; seq?: number; summary?: string | null }) {
+    const w = current.value!.id
+    const cur = books.value.find((x) => x.id === id)
+    if (!cur) throw new Error('这本书已经不在了，请刷新')
+    const b = await api.put<Book>(`/worlds/${w}/books/${id}`, patch, { version: cur.version })
+    books.value = books.value.map((x) => (x.id === id ? { ...x, ...b } : x)).sort((x, y) => x.seq - y.seq)
+    return b
+  }
+
+  /** 删除书：书里的章节一起进回收站（可在回收站整本恢复）。删的是当前书时切到剩下的第一本。 */
+  async function deleteBook(id: string) {
+    const w = current.value!.id
+    const cur = books.value.find((x) => x.id === id)
+    if (!cur) throw new Error('这本书已经不在了，请刷新')
+    const r = await api.del<{ ok: boolean; chapters: number }>(`/worlds/${w}/books/${id}`, { version: cur.version })
+    books.value = books.value.filter((x) => x.id !== id)
+    if (bookId.value === id) {
+      const next = books.value[0]?.id ?? null
+      if (next) selectBook(next)
+      else {
+        bookId.value = null
+        localStorage.removeItem(`ng_book_${w}`)
+      }
+    }
+    return r
+  }
+
   async function members(w: string) {
     return api.get<Member[]>(`/worlds/${w}/members`)
   }
@@ -201,6 +229,6 @@ export const useWorldStore = defineStore('world', () => {
 
   return {
     worlds, current, books, bookId, book, keyState, keyError, ownerCheck, booksUnavailable, role, isOwner, canWrite, keyVersion, rotating,
-    loadWorlds, loadBooks, selectBook, enter, loadKeys, confirmOwner, createWorld, createBook, members, leave,
+    loadWorlds, loadBooks, selectBook, enter, loadKeys, confirmOwner, createWorld, createBook, updateBook, deleteBook, members, leave,
   }
 })
