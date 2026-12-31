@@ -8,14 +8,16 @@
 ## 一键安装 / 升级（Docker）
 
 ```bash
-# 安装：会询问域名和数据库
-curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
+# 安装：会询问域名和数据库。默认拉取 GitHub 上发布好的镜像
+curl -fsSL https://raw.githubusercontent.com/lifengdi/NovelGraph/master/install.sh | bash
 ```
 
 装好后用 `novelgraph` 命令管理（配置与数据都保留）：
 
 ```bash
-novelgraph upgrade             # 升级（升级前自动备份）
+novelgraph upgrade             # 升级到最新正式版（升级前自动备份）
+novelgraph upgrade --version v1.1.0  # 换到指定版本
+novelgraph upgrade --build     # 改用本机构建（之后一直沿用，--image 切回）
 novelgraph status              # 查看容器状态
 novelgraph logs app            # 看日志
 novelgraph backup              # 立即备份
@@ -23,6 +25,20 @@ novelgraph restart             # 重启
 novelgraph token               # 查看初始化令牌（初始化前有效）
 novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 ```
+
+### 拉镜像还是本机构建
+
+| | 拉镜像（默认） | 本机构建（`--build`） |
+|---|---|---|
+| 装的是 | 最新正式版，或 `--version` 指定的版本 | `master` 最新代码，或 `--ref` 指定的分支、标签、提交 |
+| 镜像来源 | `ghcr.io/lifengdi/novelgraph-app`、`novelgraph-caddy`（amd64 / arm64） | 在本机构建，首次需要几分钟 |
+
+选过的方式记在 `deploy/.env` 的 `NG_INSTALL_MODE`，以后 `novelgraph upgrade` 沿用。
+
+- **以前装好的环境**（都是本机构建）：用上面的安装命令重新跑一次，就会换成拉镜像，数据和配置保留；想继续本机构建就加 `--build`。不要用旧的 `novelgraph upgrade` 来切换，它运行的还是旧脚本。
+- **ghcr.io 慢或不通**：用 `--registry <加速地址>`（会记住），或用 `--build`。
+- **GitHub 不通**：从 Gitee 下载脚本和代码：`curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --repo https://gitee.com/lifengdi/novel-graph.git`。镜像仍来自 ghcr.io，可同时加 `--registry`。
+- **换回旧版本**只会换程序，数据库迁移不会回退，换之前先备份。
 
 ### 安装参数
 
@@ -37,21 +53,25 @@ novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 | `--behind-nginx` | 前面已有 Nginx：只走 HTTP 并绑 127.0.0.1:18680，证书由 Nginx 管 | 否 |
 | `--http-port N` | HTTP 端口 | 80（`--local`、`--behind-nginx` 为 18680） |
 | `--https-port N` | HTTPS 端口 | 443（`--local`、`--behind-nginx` 为 18643） |
-| `--cn` | 构建镜像用国内源：pip、apk 用阿里云，npm 用 npmmirror | 连不上 pypi.org 时自动开启 |
+| `--image` | 拉取发布好的镜像 | 是 |
+| `--version VER` | 拉镜像时安装的版本，例如 `v1.1.0` | 最新正式版 |
+| `--registry HOST` | 镜像仓库地址，可换成加速地址 | `ghcr.io` |
+| `--build` | 下载代码，在本机构建镜像 | 否 |
+| `--cn` | 本机构建时用国内源：pip、apk 用阿里云，npm 用 npmmirror | 连不上 pypi.org 时自动开启 |
 | `--dir DIR` | 安装目录 | root 为 `/opt/novelgraph`，普通用户为 `~/novelgraph` |
-| `--ref REF` | 安装的分支、标签或提交 | `master` |
-| `--repo URL` | 代码仓库；私有仓库用 SSH 地址，并先配好 SSH 访问 | `https://gitee.com/lifengdi/novel-graph.git` |
+| `--ref REF` | 本机构建用的分支、标签或提交；给了它就等于 `--build` | `master` |
+| `--repo URL` | 代码仓库；私有仓库用 SSH 地址，并先配好 SSH 访问 | `https://github.com/lifengdi/NovelGraph.git` |
 | `--no-backup` | 升级前不备份 | 否 |
 | `-y`, `--yes` | 不询问，全用默认值 | 否 |
 
 域名、数据库、端口、Nginx 这些参数只在首次安装时生效，会写进 `deploy/.env`。以后要改，就编辑 `.env`，再运行 `novelgraph restart`。
 
-也可以用环境变量：`NG_DIR`（安装目录）、`NG_REF`（分支）、`NG_REPO`（仓库）、`NG_PROJECT`（compose 项目名，同一台机器装多套时用，默认 `novelgraph`；管理命令也会用这个名字）。
+也可以用环境变量：`NG_DIR`（安装目录）、`NG_REF`（分支，等于 `--ref`）、`NG_VERSION`（等于 `--version`）、`NG_REGISTRY`（等于 `--registry`）、`NG_REPO`（仓库）、`NG_PROJECT`（compose 项目名，同一台机器装多套时用，默认 `novelgraph`；管理命令也会用这个名字）。
 
 ### 安装示例
 
 ```bash
-URL=https://gitee.com/lifengdi/novel-graph/raw/master/install.sh
+URL=https://raw.githubusercontent.com/lifengdi/NovelGraph/master/install.sh
 
 # 公网服务器，自带数据库，Caddy 自动申请证书（80、443 端口要能从外面访问）
 curl -fsSL $URL | bash -s -- --domain novel.example.com --selfhost -y
@@ -65,14 +85,14 @@ curl -fsSL $URL | bash -s -- --domain novel.example.com --behind-nginx -y
 # 使用已有 PostgreSQL（安装中途会提示你改 .env.ops 的主账号连接串）
 curl -fsSL $URL | bash -s -- --domain novel.example.com --db-host 10.0.0.5
 
-# 国内服务器，强制用国内源，并换一个端口
-curl -fsSL $URL | bash -s -- --domain novel.example.com --cn --https-port 8443
+# 国内服务器，本机构建并强制用国内源，换一个端口
+curl -fsSL $URL | bash -s -- --domain novel.example.com --build --cn --https-port 8443
 
 # 装到指定目录，安装指定版本
-curl -fsSL $URL | bash -s -- --domain novel.example.com --dir /data/novelgraph --ref v1.0
+curl -fsSL $URL | bash -s -- --domain novel.example.com --dir /data/novelgraph --version v1.1.0
 
-# 私有仓库
-curl -fsSL $URL | bash -s -- --domain novel.example.com --repo git@gitee.com:lifengdi/novel-graph.git
+# 自己的私有仓库，本机构建
+curl -fsSL $URL | bash -s -- --domain novel.example.com --build --repo git@gitee.com:lifengdi/novel-graph.git
 
 # 同一台机器再装一套（换目录、项目名和端口）
 curl -fsSL $URL | NG_PROJECT=ng2 bash -s -- --dir /opt/ng2 --domain ng2.example.com --behind-nginx --http-port 18681 --https-port 18644 -y
@@ -109,6 +129,7 @@ set -a; . ./.env.dev; set +a                      # SUPERUSER_DATABASE_URL / NG_
 .venv/bin/python -m ops.bootstrap_db && .venv/bin/alembic upgrade head
 .venv/bin/uvicorn app.main:app --port 8000        # 首次启动在日志里打印一次性初始化令牌
 .venv/bin/uvicorn gateway.main:app --port 8001    # ws-gateway（问答 SSE、Worker WebSocket）
+.venv/bin/python -m ops.cron                      # 定时任务：大的 Markdown / zip 导入、大的导出、备份都靠它，不启动会一直排队
 # 3. 前端（5173；/api → 8000，问答与 /worker → 8001）
 cd ../frontend && pnpm install && pnpm dev
 # 4. Worker（可选）

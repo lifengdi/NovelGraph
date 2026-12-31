@@ -1,0 +1,82 @@
+# 发布新版本：推送 v* 标签（或在 GitHub 上新建 Release）后，构建两个镜像推到 GHCR，再生成 Release。
+#   ghcr.io/<owner>/novelgraph-app      后端、网关、cron、迁移共用
+#   ghcr.io/<owner>/novelgraph-caddy    Caddy + 前端
+# 镜像标签与 git 标签相同（v1.1.0）；正式版同时更新 latest。带 "-" 的（v1.1.0-rc1）算预发布，不动 latest。
+# install.sh 默认安装「最新的 Release」，所以 Release 放在镜像都推完之后创建。
+# amd64 / arm64 各在原生机器上构建（QEMU 下编译前端很慢），最后合成一个多架构标签；v1.1.0-amd64 这类标签是中间产物。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要（重新）打包的已有标签，例如 v1.1.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+        image: [app, caddy]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: 登录 GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: 构建并推送
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "标签格式应为 v1.2.3 或 v1.2.3-rc1：$TAG"; exit 1; }
+          if [ "$IMAGE" = app ]; then
+            args=(--build-arg "GIT_VER=$TAG" --build-arg "GIT_SHA=$(git rev-parse --short HEAD)" --build-arg "BUILD_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" backend)
+          else
+            args=(-f deploy/Dockerfile.caddy --build-arg "RELEASE_VERSION=$TAG" frontend)
+          fi
+          docker buildx build --push --provenance=false \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$TAG" \
+            -t "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/novelgraph-$IMAGE:$TAG-$ARCH" "${args[@]}"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: 登录 GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: 合成多架构镜像
+        run: |
+          for i in app caddy; do
+            img="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/novelgraph-$i"
+            tags=(-t "$img:$TAG"); [[ "$TAG" == *-* ]] || tags+=(-t "$img:latest")
+            docker buildx imagetools create "${tags[@]}" "$img:$TAG-amd64" "$img:$TAG-arm64"
+          done
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "${pre[@]}"

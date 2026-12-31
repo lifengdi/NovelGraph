@@ -4,7 +4,7 @@
 name: ${COMPOSE_PROJECT_NAME:-novelgraph}
 
 x-app: &app
-  image: novelgraph/app:${NG_VERSION:-1.0}
+  image: ${NG_APP_IMAGE:-novelgraph/app}:${NG_VERSION:-1.0}      # 拉镜像时是 ghcr.io/lifengdi/novelgraph-app
   env_file: .env
   restart: unless-stopped
   networks: [internal]
@@ -15,7 +15,7 @@ x-app: &app
 
 services:
   caddy:
-    image: novelgraph/caddy:${NG_VERSION:-1.0}
+    image: ${NG_WEB_IMAGE:-novelgraph/caddy}:${NG_VERSION:-1.0}
     build:
       context: ../frontend
       dockerfile: ../deploy/Dockerfile.caddy

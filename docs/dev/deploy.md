@@ -14,7 +14,7 @@
 | `restore-drill` | profile `ops`：恢复演练 |
 | `db` | profile `selfhost`：`pgvector/pgvector:pg17`，只在内部网络，不映射端口 |
 
-镜像：`novelgraph/app`（`backend/Dockerfile`，python:3.12-alpine3.22，含 postgresql17-client、age，非 root uid 10001）被 app/gateway/cron/migrate/restore-drill 共用；`novelgraph/caddy`（`deploy/Dockerfile.caddy`，node:22 + pnpm build → caddy:2）。
+镜像（本机构建时叫 `novelgraph/app`、`novelgraph/caddy`；发布版是 `ghcr.io/lifengdi/novelgraph-app`、`novelgraph-caddy`，由 `.env` 的 `NG_APP_IMAGE` / `NG_WEB_IMAGE` / `NG_VERSION` 决定）：`novelgraph/app`（`backend/Dockerfile`，python:3.12-alpine3.22，含 postgresql17-client、age，非 root uid 10001）被 app/gateway/cron/migrate/restore-drill 共用；`novelgraph/caddy`（`deploy/Dockerfile.caddy`，node:22 + pnpm build → caddy:2）。
 
 数据卷：`caddy_data`（证书）、`objects`（对象存储 `/data/objects`，导出和备份在这里）、`setup`（`/data/setup/setup-token`）、`pgdata`（仅自建库）。
 
@@ -75,10 +75,24 @@ AGE_IDENTITY_FILE=/path/to/backup.key scripts/restore-drill.sh      # 取最新�
 ## 5. 升级
 
 ```bash
-NG_VERSION=1.1 scripts/upgrade.sh          # 本地构建；--pull 则从仓库拉
+install.sh / novelgraph upgrade            # 推荐：取最新正式版，更新代码和 .env，再调用下面的脚本
+scripts/upgrade.sh                         # 按 .env 的 NG_INSTALL_MODE 拉取（image）或本机构建（build）；--pull / --build 只改这一次
 ```
 
-顺序：构建/拉取 → 确保 db → `migrate`（迁移必须向后兼容一个版本）→ `up -d --wait app` → 重建 ws-gateway、cron、caddy。ws-gateway 重启时 Worker 按指数退避重连，进行中的问答提示重试。回滚：改回旧 `NG_VERSION` 重跑 `upgrade.sh`（迁移不自动回退，需先评估）。
+顺序：构建/拉取 → 确保 db → `migrate`（迁移必须向后兼容一个版本）→ `up -d --wait app` → 重建 ws-gateway、cron、caddy。ws-gateway 重启时 Worker 按指数退避重连，进行中的问答提示重试。回滚：拉镜像的用 `novelgraph upgrade --version <旧版本>`，本机构建的用 `--ref <旧标签>`（迁移不自动回退，需先评估）。
+
+### 发布新版本
+
+`.github/workflows/release.yml`：推送 `v1.2.3` 格式的标签（或在 GitHub 上用这样的标签新建 Release）就会构建 amd64 / arm64 镜像，推到 GHCR，最后创建 Release。
+
+```bash
+git tag -a v1.1.0 -m "v1.1.0" && git push github v1.1.0 && git push origin v1.1.0   # github = GitHub 仓库，origin = Gitee
+```
+
+- 标签也要推到 Gitee，否则用 `--repo` 指向 Gitee 的安装找不到对应代码。
+- `v1.2.3-rc1` 这种带 `-` 的是预发布：不更新 `latest`，`install.sh` 默认也不会装它。
+- 首次发布后到 GitHub 的 Packages 页面确认两个包是 Public，否则别人拉取要登录。
+- 打包失败可以在 Actions 页面重跑，或用 Run workflow 填标签重新打包。
 
 ## 6. 发布清单与 SRI（6.2 R2）
 

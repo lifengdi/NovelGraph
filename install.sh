@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # NovelGraph 一键安装 / 升级脚本（Docker 部署）
 #
-# 安装（会询问域名和数据库；国内网络自动换源）：
-#   curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash
+# 安装（会询问域名和数据库）。默认拉取发布好的镜像，不在本机构建：
+#   curl -fsSL https://raw.githubusercontent.com/lifengdi/NovelGraph/master/install.sh | bash
 # 装好后会生成管理命令 novelgraph（配置与数据都保留）：
 #   novelgraph upgrade | status | logs [app] | backup | restart | token | uninstall [--purge]
 #
@@ -13,19 +13,23 @@
 #   --db-host HOST   使用已有的 PostgreSQL（私网地址）；需先建好空库 novelgraph
 #   --behind-nginx   前面已有 Nginx：Caddy 只走 HTTP 并绑 127.0.0.1:18680（可用 --http-port 改），证书由 Nginx 管
 #   --local          本机试用：域名 localhost，端口 127.0.0.1:18680 / 18643
-#   --ref REF        安装的分支、标签或提交（默认 master）
-#   --repo URL       代码仓库（默认 https://gitee.com/lifengdi/novel-graph.git；私有仓库可用 SSH 地址）
+#   --image          拉取发布好的镜像（默认）
+#   --version VER    安装指定的发布版本，例如 v1.1.0（默认最新正式版）
+#   --registry HOST  镜像仓库地址，ghcr.io 慢或不通时换成加速地址（默认 ghcr.io）
+#   --build          不拉镜像，下载代码在本机构建。选过的方式会记住，以后升级沿用；用 --image / --build 切换
+#   --ref REF        本机构建用的分支、标签或提交（默认 master；给了它就等于 --build）
+#   --repo URL       代码仓库（默认 https://github.com/lifengdi/NovelGraph.git；备用 https://gitee.com/lifengdi/novel-graph.git）
 #   --http-port N    HTTP 端口（默认 80；--local 为 18680）
 #   --https-port N   HTTPS 端口（默认 443；--local 为 18643）
-#   --cn             国内网络：构建镜像时用阿里云 / npmmirror 的源（pip、npm、apk），首次安装会写进 .env
+#   --cn             国内网络：本机构建时用阿里云 / npmmirror 的源（pip、npm、apk），首次安装会写进 .env
 #   --no-backup      升级前不做备份
 #   --uninstall      停止并删除容器（保留数据卷和配置；要连数据一起删用 --purge）
 #   --purge          与 --uninstall 一起用：同时删除数据卷（数据库、备份、证书），不可恢复
 #   -y, --yes        不询问，全部用默认值
 set -euo pipefail
 
-REPO=${NG_REPO:-https://gitee.com/lifengdi/novel-graph.git}
-REF=${NG_REF:-master}
+GITHUB=https://github.com/lifengdi/NovelGraph.git
+REPO=${NG_REPO:-}; REF=${NG_REF:-}; VERSION=${NG_VERSION:-}; REGISTRY=${NG_REGISTRY:-}; MODE=""
 if [ "$(id -u)" = 0 ]; then DIR=${NG_DIR:-/opt/novelgraph}; else DIR=${NG_DIR:-$HOME/novelgraph}; fi
 PROJECT=${NG_PROJECT:-novelgraph}; HTTP_PORT=""; HTTPS_PORT=""
 export COMPOSE_PROJECT_NAME=$PROJECT
@@ -47,10 +51,11 @@ case "${1:-}" in install|upgrade|uninstall|status|logs|backup|restart|token) CMD
 LOGSVC=""
 while [ $# -gt 0 ]; do case "$1" in
   --dir) DIR=$2; shift 2;; --domain) DOMAIN=$2; shift 2;; --db-host) DBHOST=$2; SELF=0; shift 2;;
-  --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --cn) CN=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;; --repo) REPO=$2; shift 2;;
+  --selfhost) SELF=1; shift;; --behind-nginx) PROXY=1; shift;; --cn) CN=1; shift;; --local) LOCAL=1; shift;; --ref) REF=$2; shift 2;;
+  --image) MODE=image; shift;; --build) MODE=build; shift;; --version) VERSION=$2; shift 2;; --registry) REGISTRY=${2%/}; shift 2;; --repo) REPO=$2; shift 2;;
   --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
   --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
-  -y|--yes) YES=1; shift;; -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0;;
+  -y|--yes) YES=1; shift;; -h|--help) sed -n '2,31p' "$0" 2>/dev/null || true; exit 0;;
   *) if [ "$CMD" = logs ] && [ -z "$LOGSVC" ]; then LOGSVC=$1; shift; else die "未知参数 $1（--help 查看用法）"; fi;; esac; done
 
 # 已安装时沿用当时的 compose 项目名
@@ -93,13 +98,54 @@ if [ "$UNINSTALL" = 1 ]; then
   exit 0
 fi
 
-# ---------- 获取或更新代码 ----------
+# ---------- 安装方式：拉镜像（默认）或本机构建 ----------
 FRESH=1
 [ -f "$DIR/deploy/.env" ] && FRESH=0
+getv() { grep -E "^$1=" "$DIR/deploy/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
+OLDMODE=$(getv NG_INSTALL_MODE)
+[ -z "$REF" ] || [ -z "$VERSION" ] || die "--ref 用于本机构建，--version 用于拉镜像，不能一起用"
+if [ -n "$REF" ]; then [ "$MODE" != image ] || die "--ref 只能用于本机构建；拉镜像请用 --version"; MODE=build; fi
+if [ -n "$VERSION" ]; then [ "$MODE" != build ] || die "--version 只能用于拉镜像；本机构建请用 --ref"; MODE=image; fi
+MODE=${MODE:-${OLDMODE:-image}}
+case "$MODE" in image|build) ;; *) die ".env 里的 NG_INSTALL_MODE 只能是 image 或 build";; esac
+# 没指定仓库时：自己的仓库沿用原来的，官方仓库统一用 GitHub
+if [ -z "$REPO" ]; then
+  REPO=$(git -C "$DIR" remote get-url origin 2>/dev/null || true)
+  case "$REPO" in ""|*gitee.com[:/]lifengdi/novel-graph*) REPO=$GITHUB;; esac
+fi
+
+latest_version() { # 最新正式版。优先看 GitHub Release（镜像推完才会创建），不通时看仓库里的标签
+  local u
+  case "$REPO" in https://github.com/*)
+    u=$(curl -fsSLI --max-time 15 -o /dev/null -w '%{url_effective}' "${REPO%.git}/releases/latest" 2>/dev/null || true)
+    case "$u" in */releases/tag/v*) echo "${u##*/}"; return;; esac;;
+  esac
+  command -v git >/dev/null || return 0
+  GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "$REPO" 'v*' 2>/dev/null | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+    | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | sed 's/^/v/' || true
+}
+if [ "$MODE" = image ]; then
+  REGISTRY=${REGISTRY:-$(getv NG_REGISTRY)}; REGISTRY=${REGISTRY:-ghcr.io}
+  APP_IMAGE=$REGISTRY/lifengdi/novelgraph-app; WEB_IMAGE=$REGISTRY/lifengdi/novelgraph-caddy
+  EXPLICIT=$VERSION
+  [ -n "$VERSION" ] || VERSION=$(latest_version)
+  [ -n "$VERSION" ] || die "没有查到发布版本（仓库 ${REPO}）。可以用 --version 指定，或用 --build 在本机构建"
+  case "$VERSION" in v*) ;; *) VERSION=v$VERSION;; esac
+  REF=$VERSION
+  # 先拉镜像再动代码和配置：拉不下来时现有安装保持原样
+  say "拉取镜像 ${VERSION}（${REGISTRY}）"
+  for i in "$APP_IMAGE" "$WEB_IMAGE"; do
+    docker pull "$i:$VERSION" </dev/null || die "拉取 $i:$VERSION 失败，没有改动现有安装。可能是版本号不对、刚发布还在打包（等几分钟再试），或网络不通：用 --registry 换镜像加速地址，或用 --build 在本机构建"
+  done
+else
+  REF=${REF:-master}
+fi
+
+# ---------- 获取或更新代码 ----------
 fetch_tarball() { # 没有 git 时下载源码包（仅公开仓库）
   local base=${REPO%.git} tmp; tmp=$(mktemp -d)
   say "下载源码包 $base/repository/archive/$REF.tar.gz"
-  curl -fsSL "$base/repository/archive/$REF.tar.gz" -o "$tmp/src.tgz" || curl -fsSL "$base/archive/refs/heads/$REF.tar.gz" -o "$tmp/src.tgz" \
+  curl -fsSL "$base/repository/archive/$REF.tar.gz" -o "$tmp/src.tgz" || curl -fsSL "$base/archive/$REF.tar.gz" -o "$tmp/src.tgz" \
     || die "下载失败：私有仓库请先安装 git 并配置访问权限，或用 --repo 指定可访问的地址"
   mkdir -p "$tmp/x" && tar -xzf "$tmp/src.tgz" -C "$tmp/x"
   local src; src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
@@ -111,13 +157,21 @@ fetch_tarball() { # 没有 git 时下载源码包（仅公开仓库）
 if command -v git >/dev/null; then
   if [ -d "$DIR/.git" ]; then
     say "更新代码（${REF}）"
-    git -C "$DIR" fetch --tags --quiet origin "$REF" || die "git fetch 失败"
+    git -C "$DIR" remote set-url origin "$REPO"
+    # 依次按分支、标签、提交取（首次是浅克隆，只跟踪一个分支，所以写全 refspec）
+    if [ "$MODE" = build ] && git -C "$DIR" fetch --tags --force --quiet origin "+refs/heads/$REF:refs/remotes/origin/$REF" 2>/dev/null; then T=origin/$REF
+    elif git -C "$DIR" fetch --quiet origin "+refs/tags/$REF:refs/tags/$REF" 2>/dev/null; then T=refs/tags/$REF
+    elif [ "$MODE" = build ] && git -C "$DIR" fetch --quiet origin "$REF"; then T=FETCH_HEAD
+    else die "从 $REPO 获取 $REF 失败"; fi
+    T=$(git -C "$DIR" rev-parse "$T^{commit}")
+    if [ "$MODE" = image ] && [ -z "$EXPLICIT" ] && [ "$T" != "$(git -C "$DIR" rev-parse HEAD)" ] && git -C "$DIR" merge-base --is-ancestor "$T" HEAD; then
+      die "现在装的代码比最新正式版 $VERSION 还新，拉镜像会变成降级（数据库不会跟着回退），已停止。继续本机构建请加 --build；确实要换成这个版本请加 --version $VERSION"
+    fi
     if [ -n "$(git -C "$DIR" status --porcelain --untracked-files=no)" ]; then
       warn "$DIR 有本地改动，已暂存为 stash（git -C $DIR stash list 查看）"
       git -C "$DIR" stash push --quiet -m "install.sh $(date +%F-%T)"
     fi
-    git -C "$DIR" checkout --quiet "$REF" 2>/dev/null || git -C "$DIR" checkout --quiet -B "$REF" "origin/$REF"
-    git -C "$DIR" merge --ff-only --quiet "origin/$REF" 2>/dev/null || git -C "$DIR" reset --quiet --hard "origin/$REF" 2>/dev/null || true
+    git -C "$DIR" checkout --quiet --detach "$T"
   elif [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ] && [ ! -d "$DIR/deploy" ]; then
     die "$DIR 已存在且不是 NovelGraph 安装目录，换一个 --dir"
   elif [ -d "$DIR/deploy" ]; then
@@ -125,7 +179,7 @@ if command -v git >/dev/null; then
   else
     say "下载代码 ${REPO}（${REF}）到 $DIR"
     git clone --quiet --depth 50 --branch "$REF" "$REPO" "$DIR" 2>/dev/null || git clone --quiet "$REPO" "$DIR" || die "git clone 失败"
-    git -C "$DIR" checkout --quiet "$REF" 2>/dev/null || true
+    git -C "$DIR" checkout --quiet "$REF" || die "仓库 $REPO 里没有 $REF"
   fi
 else
   fetch_tarball
@@ -170,6 +224,18 @@ else
   fi
 fi
 
+# ---------- 镜像来源写进 .env ----------
+putv() { if grep -qE "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else echo "$1=$2" >> .env; fi; }
+putv NG_INSTALL_MODE "$MODE"
+if [ "$MODE" = image ]; then
+  putv NG_VERSION "$VERSION"; putv NG_APP_IMAGE "$APP_IMAGE"; putv NG_WEB_IMAGE "$WEB_IMAGE"; putv NG_REGISTRY "$REGISTRY"
+else
+  [ "$OLDMODE" != image ] || putv NG_VERSION 1.0          # 从拉镜像切回来：换回本机镜像的名字和版本
+  putv NG_APP_IMAGE novelgraph/app; putv NG_WEB_IMAGE novelgraph/caddy
+fi
+unset NG_VERSION NG_APP_IMAGE NG_WEB_IMAGE               # 环境变量会盖过 .env，这里以 .env 为准
+
+if [ "$MODE" = build ]; then
 # 旧版用 Debian（APT_MIRROR），现在是 Alpine（APK_MIRROR）：配过国内 apt 源的沿用国内 apk 源
 if grep -qE '^APT_MIRROR=.+' .env && ! grep -qE '^APK_MIRROR=.+' .env; then CN=1; fi
 # 国内源：写进 .env（已有值不覆盖）；没配过国内源且 pypi.org 不通时自动启用
@@ -183,9 +249,10 @@ if [ "$CN" = 1 ]; then
   setv APK_MIRROR https://mirrors.aliyun.com/alpine
   say "构建使用国内源（pip、apk：阿里云，npm：npmmirror）"
 fi
+fi
 
-# ---------- 构建、迁移、启动 ----------
-say "构建镜像、迁移数据库、启动服务（首次构建需要几分钟）"
+# ---------- 构建（或拉取）、迁移、启动 ----------
+[ "$MODE" = image ] && say "迁移数据库、启动服务" || say "构建镜像、迁移数据库、启动服务（首次构建需要几分钟）"
 scripts/upgrade.sh </dev/null
 
 SITE=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2-)
@@ -213,7 +280,7 @@ if [ "$FRESH" = 1 ]; then
   cat <<MSG
 
 安装完成。
-  打开：      $([ "$SITE" = ":80" ] && echo "https://${DOMAIN}/setup（先按 $DIR/deploy/nginx.conf.example 配好 Nginx 转发到 $URL）" || echo "$URL/setup")
+  打开：      $([ "$SITE" = ":80" ] && echo "https://${DOMAIN}/setup（先按 $DIR/deploy/nginx.conf.example 配好 Nginx 转发到 ${URL}）" || echo "$URL/setup")
   初始化令牌：${TOKEN:-（没取到，运行：cd $DIR/deploy && ${DC[*]} -p $PROJECT logs app | grep 初始化令牌）}
   配置文件：  $DIR/deploy/.env、.env.ops（权限 600；SERVER_MASTER_KEYS 请另外备份，丢失后两步验证无法使用）
   升级：      $NAME upgrade

@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# 升级：构建（或拉取）镜像 -> 迁移 -> 滚动重启。迁移必须向后兼容一个版本（12 节），所以先迁移再换 App。
-# 用法：NG_VERSION=1.1 scripts/upgrade.sh [--pull] [--only app|web] [--force]
+# 升级：拉取（或构建）镜像 -> 迁移 -> 滚动重启。迁移必须向后兼容一个版本（12 节），所以先迁移再换 App。
+# 用法：NG_VERSION=v1.1.0 scripts/upgrade.sh [--pull|--build] [--only app|web] [--force]
+#   拉取还是构建，默认看 .env 的 NG_INSTALL_MODE（image / build，没写算 build）；一般用 install.sh 切换，它会一起改镜像名和版本
 #   默认只重打有改动的镜像：backend/ 变了才打 app 镜像，frontend/（或 Caddyfile 构建文件）变了才打 web（caddy）镜像
 #   --only app|web  只打这一个镜像（不看有没有改动）    --force  两个都打
-#   --pull          从镜像仓库拉取而不是本地构建
+#   --pull          这次从镜像仓库拉取（NG_APP_IMAGE / NG_WEB_IMAGE 要指向镜像仓库）
+#   --build         这次本地构建
 set -euo pipefail
 source "$(dirname "$0")/_common.sh"; need_env
-PULL=0; ONLY=""; FORCE=0
+PULL=""; ONLY=""; FORCE=0
 while [ $# -gt 0 ]; do case "$1" in
-  --pull) PULL=1; shift;; --force) FORCE=1; shift;;
+  --pull) PULL=1; shift;; --build) PULL=0; shift;; --force) FORCE=1; shift;;
   --only) ONLY=$2; shift 2;; --only=*) ONLY=${1#*=}; shift;;
   *) echo "未知参数 $1" >&2; exit 2;; esac; done
 case "$ONLY" in ""|app|web) ;; caddy) ONLY=web;; *) echo "--only 只能是 app 或 web" >&2; exit 2;; esac
 
 envv() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 VER=${NG_VERSION:-$(envv NG_VERSION)}; VER=${VER:-1.0}
+APP_IMAGE=${NG_APP_IMAGE:-$(envv NG_APP_IMAGE)}; APP_IMAGE=${APP_IMAGE:-novelgraph/app}
+WEB_IMAGE=${NG_WEB_IMAGE:-$(envv NG_WEB_IMAGE)}; WEB_IMAGE=${WEB_IMAGE:-novelgraph/caddy}
+if [ -z "$PULL" ]; then [ "$(envv NG_INSTALL_MODE)" = image ] && PULL=1 || PULL=0; fi
 PIP=$(envv PIP_INDEX_URL); APK=$(envv APK_MIRROR); NPM=$(envv NPM_REGISTRY)
 # 版本信息：镜像里没有 .git，所以在宿主机读出来，用 --build-arg 传进去
 GIT_VER=$(git -C .. describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -38,7 +43,7 @@ fingerprint() { # fingerprint app|web
 }
 stamp_get() { grep -E "^$1=" "$STAMP" 2>/dev/null | cut -d= -f2- || true; }
 stamp_set() { { grep -vE "^$1=" "$STAMP" 2>/dev/null || true; echo "$1=$2"; } > "$STAMP.tmp" && mv "$STAMP.tmp" "$STAMP"; }
-image_of() { [ "$1" = app ] && echo "novelgraph/app:$VER" || echo "novelgraph/caddy:$VER"; }
+image_of() { [ "$1" = app ] && echo "$APP_IMAGE:$VER" || echo "$WEB_IMAGE:$VER"; }
 need_build() { # need_build app|web -> 0 要打
   [ "$FORCE" = 1 ] && return 0
   [ -n "$ONLY" ] && { [ "$ONLY" = "$1" ]; return; }
@@ -58,7 +63,14 @@ build_one() { # build_one app|web
 }
 
 BUILT_APP=0; BUILT_WEB=0
-if [ "$PULL" = 1 ]; then "${DC[@]}" pull --ignore-buildable 2>/dev/null || "${DC[@]}" pull; BUILT_APP=1; BUILT_WEB=1
+if [ "$PULL" = 1 ]; then
+  # 不用 compose pull：带 build 段的服务拉取失败时它只警告，随后 up 会悄悄改成本地构建
+  for s in app web; do
+    [ -z "$ONLY" ] || [ "$ONLY" = "$s" ] || continue
+    echo "==> 拉取 $(image_of "$s")"
+    docker pull "$(image_of "$s")" || { echo "拉取失败，没有改动正在运行的服务" >&2; exit 1; }
+    [ "$s" = app ] && BUILT_APP=1 || BUILT_WEB=1
+  done
 else
   buildx_ok || echo "（docker buildx 没有或低于 0.17，改用 docker build 构建）"
   if need_build app; then build_one app; BUILT_APP=1; else echo "==> 后端没有改动，跳过 app 镜像"; fi
