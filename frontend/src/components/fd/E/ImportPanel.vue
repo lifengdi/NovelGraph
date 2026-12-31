@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import USelect from '@/components/ui/USelect.vue'
 // 导入：上传 → 预览（新增 / 疑似重复 / 字段冲突 …）→ 逐条或批量 create / merge / skip → 提交（一个事务写入，可回滚到历史）。
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api } from '@/api/client'
 import { useWorldStore } from '@/stores/world'
+import { useSessionStore } from '@/stores/session'
 import { useCan } from '@/composables/useCan'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { errText } from './util'
+import { errText, fmtBytes, fmtTime } from './util'
 
 interface Diff { field: string; old: unknown; new: unknown }
 interface Item {
@@ -18,7 +19,7 @@ interface Rel { id?: string; src_name: string; dst_name: string; type: string; b
 interface Preview {
   summary: Record<string, number> & { outline?: Record<string, number> }; format: string; items: Item[]; relations: Rel[]; unparsed: { file?: string; line?: number; text?: string; reason?: string }[]
 }
-interface Job { id: string; status: string; error: string | null; params: Record<string, unknown> }
+interface Job { id: string; status: string; error: string | null; params: Record<string, unknown>; created_by: string; created_at: string }
 
 const STATUS: Record<string, { name: string; cls: string }> = {
   new: { name: '新增', cls: 'p-ok' }, duplicate: { name: '疑似重复', cls: 'p-warn' }, conflict: { name: '字段冲突', cls: 'p-err' },
@@ -42,6 +43,9 @@ const busy = ref(false)
 const err = ref('')
 const result = ref<Record<string, any> | null>(null)
 const confirm = ref(false)
+const waiting = ref(false)          // 任务在后台排队 / 解析中，正在轮询
+const pending = ref<Job[]>([])      // 之前上传过、还没提交的导入任务
+let alive = true
 
 const wid = () => world.current!.id
 const counts = computed(() => pv.value?.summary ?? {})
@@ -59,24 +63,68 @@ function pick(e: Event) {
   pv.value = null; job.value = null; result.value = null; err.value = ''
 }
 
-async function upload() {
-  if (!file.value) return
-  busy.value = true; err.value = ''; pv.value = null; result.value = null
+async function loadPending() {
   try {
-    const fd = new FormData()
-    fd.append('file', file.value)
-    job.value = await api.post<Job>(`/worlds/${wid()}/import`, fd)
-    const r = await api.get<{ job: Job; preview: Preview | null }>(`/worlds/${wid()}/import/${job.value.id}`, { query: { limit: 2000 } })
-    pv.value = r.preview
-    choice.value = {}; fields.value = {}; open.value = new Set()
-    if (pv.value) tab.value = ['new', 'duplicate', 'conflict', 'update', 'unchanged', 'trashed'].find((k) => pv.value!.summary[k]) ?? 'new'
-    else err.value = '文件已上传，但还在后台解析，稍后再来'
+    const me = useSessionStore().user?.id
+    const js = await api.get<Job[]>('/jobs', { query: { world: wid(), kind: 'import', limit: 20 }, quiet: true })
+    pending.value = js.filter((j) => j.created_by === me && ['queued', 'running', 'done'].includes(j.status) && !j.params.committed && !j.params.committing)
+  } catch {
+    /* 只是便捷入口，拿不到就不显示 */
+  }
+}
+
+/** 取预览；任务还在后台解析就每 3 秒查一次，直到完成或失败。 */
+async function waitPreview(id: string) {
+  try {
+    while (alive && job.value?.id === id) {
+      const r = await api.get<{ job: Job; preview: Preview | null }>(`/worlds/${wid()}/import/${id}`, { query: { limit: 2000 } })
+      if (!alive || job.value?.id !== id) return
+      job.value = r.job
+      if (r.preview) {
+        pv.value = r.preview
+        choice.value = {}; fields.value = {}; open.value = new Set()
+        tab.value = ['new', 'duplicate', 'conflict', 'update', 'unchanged', 'trashed'].find((k) => r.preview!.summary[k]) ?? 'new'
+        return
+      }
+      if (!['queued', 'running'].includes(r.job.status)) throw new Error(r.job.error || '解析失败')
+      waiting.value = true
+      await new Promise((ok) => setTimeout(ok, 3000))
+    }
+  } finally {
+    waiting.value = false
+  }
+}
+
+async function run(start: () => Promise<Job>) {
+  busy.value = true; err.value = ''; pv.value = null; result.value = null; job.value = null
+  try {
+    job.value = await start()
+    await waitPreview(job.value.id)
   } catch (e) {
     err.value = errText(e)
   } finally {
     busy.value = false
+    void loadPending()
   }
 }
+
+function upload() {
+  if (!file.value) return
+  const fd = new FormData()
+  fd.append('file', file.value)
+  return run(() => api.post<Job>(`/worlds/${wid()}/import`, fd))
+}
+/** 接着处理之前上传的任务；还在排队的立即解析，不等后台。 */
+const resume = (j: Job) => run(() => api.post<Job>(`/worlds/${wid()}/import/${j.id}/parse`))
+
+onMounted(() => { if (canWrite.value) void loadPending() })
+onBeforeUnmount(() => { alive = false })
+
+/** 没有要写的设定时，包里有大纲 / 章节或新关系也能提交。 */
+const canCommit = computed(() => {
+  const s = pv.value?.summary
+  return !!s && (tally.value.create + tally.value.merge > 0 || !!s.outline?.books || (withRel.value && s.relations_new > 0))
+})
 
 function setAct(i: Item, a: string) {
   choice.value = { ...choice.value, [i.idx]: a }
@@ -111,6 +159,7 @@ async function commit() {
     result.value = await api.post<Record<string, any>>(`/worlds/${wid()}/import/${job.value.id}/commit`, { default: 'auto', actions, book: bookId.value || null, relations: withRel.value })
     msg.success('已导入，并记入历史')
     pv.value = null
+    void loadPending()
   } catch (e) {
     msg.error(errText(e))
   } finally {
@@ -128,7 +177,15 @@ async function commit() {
       <button class="btn pri" :disabled="!file || busy || !canWrite" @click="upload">{{ busy && !pv ? '解析中…' : '上传并预览' }}</button>
     </div>
     <p v-if="!canWrite" class="small muted">只有编辑者和所有者可以导入。</p>
+    <p v-if="waiting" class="small muted">文件已上传，正在后台解析，完成后会自动显示预览…</p>
     <div class="err-text">{{ err }}</div>
+    <div v-if="pending.length && !pv && !busy" class="small" style="margin-top: 8px">
+      <b>还没完成的导入</b>
+      <div v-for="j in pending" :key="j.id" class="row" style="margin-top: 4px">
+        <span>{{ j.params.filename }} · {{ fmtBytes(Number(j.params.bytes)) }} · {{ fmtTime(j.created_at) }}</span>
+        <button class="btn sm" @click="resume(j)">{{ j.status === 'done' ? '查看预览' : '继续解析' }}</button>
+      </div>
+    </div>
 
     <div v-if="result" class="card" style="margin-top: 10px; border-color: var(--ok)">
       导入完成：<template v-for="(v, k) in result" :key="k"><span v-if="typeof v === 'number'" class="pill p-ok" style="margin-right: 6px">{{ ({ created: '新建', merged: '合并', skipped: '跳过', relations: '关系' } as Record<string, string>)[k] ?? k }} {{ v }}</span></template>
@@ -210,7 +267,7 @@ async function commit() {
           <USelect v-model="bookId" size="sm" inline><option value="">（不写出场）</option><option v-for="b in world.books" :key="b.id" :value="b.id">{{ b.name }}</option></USelect></label>
         <label class="small"><input v-model="withRel" type="checkbox" /> 同时导入关系</label>
         <span class="small muted">将新建 {{ tally.create }} · 合并 {{ tally.merge }} · 跳过 {{ tally.skip }}</span>
-        <button class="btn pri" style="margin-left: auto" :disabled="busy || !(tally.create + tally.merge)" @click="confirm = true">确认导入</button>
+        <button class="btn pri" style="margin-left: auto" :disabled="busy || !canCommit" @click="confirm = true">确认导入</button>
       </div>
     </template>
     <ConfirmDialog v-model:show="confirm" title="确认导入？" :content="`将新建 ${tally.create} 个、合并 ${tally.merge} 个设定，跳过 ${tally.skip} 个。整批在一个事务里写入，出错会整体回滚，并记入历史。`" ok-text="导入" :loading="busy" @ok="commit" />

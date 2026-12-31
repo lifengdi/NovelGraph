@@ -5,6 +5,7 @@ JSON 全量导入只还原实体和关系（其余表是备份用途）；解析
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -14,7 +15,7 @@ import zipfile
 from typing import Any
 
 import yaml
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, process
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .. import db
@@ -372,7 +373,16 @@ COLS = "id, type, name, aliases, summary, attrs, tags, version"
 async def classify(c: AsyncConnection, w: uuid.UUID, ents: list[dict]) -> list[dict]:
     live = await db.rows(c, f"SELECT {COLS} FROM entity WHERE world_id = :w AND deleted_at IS NULL", w=w)
     trashed = {str(r["id"]) for r in await db.rows(c, "SELECT id FROM entity WHERE world_id = :w AND deleted_at IS NOT NULL", w=w)}
+    return await asyncio.to_thread(_classify, ents, live, trashed)     # 设定多时要算十几秒，不能占住事件循环
+
+
+def _classify(ents: list[dict], live: list[dict], trashed: set[str]) -> list[dict]:
     by_id = {str(r["id"]): r for r in live}
+    by_type: dict[str, tuple[list[dict], list[str]]] = {}
+    for r in live:
+        rs, ns = by_type.setdefault(r["type"], ([], []))
+        rs.append(r)
+        ns.append(r["name"])
     by_name: dict[tuple, dict] = {}
     for r in live:
         by_name.setdefault((r["type"], r["name"]), r)
@@ -400,8 +410,9 @@ async def classify(c: AsyncConnection, w: uuid.UUID, ents: list[dict]) -> list[d
             item["diffs"] = diff_fields(ex, e)
             item.update(status="unchanged" if not item["diffs"] else "conflict", action="skip")
         else:
-            sim = sorted(((fuzz.ratio(e["name"], r["name"]), r) for r in live if r["type"] == e["type"]), key=lambda x: -x[0])[:3]
-            item["similar"] = [{"id": r["id"], "name": r["name"], "score": round(s, 1)} for s, r in sim if s >= SIMILAR]
+            rs, ns = by_type.get(e["type"], ([], []))
+            sim = process.extract(str(e["name"]), ns, scorer=fuzz.ratio, limit=3, score_cutoff=SIMILAR)
+            item["similar"] = [{"id": rs[i]["id"], "name": n, "score": round(s, 1)} for n, s, i in sim]
             item.update(status="duplicate" if item["similar"] else "new", action="skip" if item["similar"] else "create")
         out.append(item)
     return out
@@ -652,9 +663,20 @@ async def _write_relations(c: AsyncConnection, w: uuid.UUID, data: dict, resolve
     return st
 
 
-# ---------- 任务（job kind=import）：解析在请求内同步完成（小文件）或由 cron 完成 ----------
+# ---------- 任务（job kind=import）：解析在请求内完成（JSON / CSV 和小文件）或由 cron 完成（大的 Markdown / zip） ----------
 # 状态更新走定义者函数 job_progress()（调用者必须是任务创建者）；Web 进程不用 novel_cron（G7）
 SYNC_LIMIT_BYTES = 5 * 1024 * 1024
+
+
+def parse_inline(filename: str, size: int) -> bool:
+    """JSON / CSV 解析很快（20MB 不到 1 秒），多大都当场解析；其他格式超过 SYNC_LIMIT_BYTES 才留给 cron。"""
+    return size <= SYNC_LIMIT_BYTES or filename.lower().endswith((".json", ".csv"))
+
+
+def _parse_and_store(filename: str, src: str, key: str) -> tuple[dict, int]:
+    from .. import storage
+    data = parse_upload(filename, storage.get(src))
+    return data, storage.put(key, json.dumps(data, ensure_ascii=False, default=str).encode())
 
 
 async def _progress(user_id: uuid.UUID, job_id: uuid.UUID, status: str, **kw) -> bool:
@@ -664,17 +686,15 @@ async def _progress(user_id: uuid.UUID, job_id: uuid.UUID, status: str, **kw) ->
 
 
 async def process_import_job(job_id: uuid.UUID, user_id: uuid.UUID) -> str:
-    from .. import storage
     if not await _progress(user_id, job_id, "running"):
         return "skipped"
     async with db.tx("app", user_id) as c:
         job = await db.one(c, "SELECT id, world_id, params FROM job WHERE id = :j", j=job_id)
     w = job["world_id"]
     try:
-        raw = storage.get(f"worlds/{w}/imports/{job_id}.src")
-        data = parse_upload((job["params"] or {}).get("filename", "upload.md"), raw)
         key = f"worlds/{w}/imports/{job_id}.json"
-        size = storage.put(key, json.dumps(data, ensure_ascii=False, default=str).encode())
+        data, size = await asyncio.to_thread(_parse_and_store, (job["params"] or {}).get("filename", "upload.md"),
+                                             f"worlds/{w}/imports/{job_id}.src", key)
         await _progress(user_id, job_id, "done", key=key, size=size,
                         params={"format": data["format"], "entities": len(data["entities"]), "relations": len(data["relations"]),
                                 "unparsed": len(data["unparsed"])})

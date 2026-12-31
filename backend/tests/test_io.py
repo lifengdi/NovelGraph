@@ -361,3 +361,37 @@ async def test_json_package_chapter_body_plain_world_only(admin):
             assert [x["version"] for x in revs] == [1]
         else:
             assert not full.get("body_plain") and not full.get("body_cipher")
+
+
+async def test_large_json_is_parsed_inline(admin, monkeypatch):
+    monkeypatch.setattr(importer, "SYNC_LIMIT_BYTES", 0)
+    w = await mkworld(admin, "导入-大JSON")
+    job = (await upload(admin, w, "a.JSON", json.dumps({"entities": [{"type": "人物", "name": "沈砚"}]}).encode())).json()
+    assert job["status"] == "done", job
+    assert (await admin.get(f"/worlds/{w}/import/{job['id']}")).json()["preview"]["summary"]["new"] == 1
+
+
+async def test_queued_import_can_be_parsed_on_demand(admin, monkeypatch):
+    """cron 没跑时，上传的人可以直接触发解析；重复调用不出错；别人不行；解析失败返回 422。"""
+    monkeypatch.setattr(importer, "SYNC_LIMIT_BYTES", 0)
+    w = await mkworld(admin, "导入-手动解析")
+    md = "# 势力表\n\n| 势力 | 性质 |\n|---|---|\n| 青岚宗 | 正道 |\n".encode()
+    job = (await upload(admin, w, "a.md", md)).json()
+    assert job["status"] == "queued"
+    u = await make_user(admin, "import_other")
+    su("INSERT INTO world_member (world_id, user_id, role) VALUES (%s, %s, 'editor')", w, await uid(u))
+    assert (await u.post(f"/worlds/{w}/import/{job['id']}/parse")).status_code in (403, 404)
+    for _ in range(2):
+        r = await admin.post(f"/worlds/{w}/import/{job['id']}/parse")
+        assert r.status_code == 200 and r.json()["status"] == "done", r.text
+    bad = (await upload(admin, w, "a.zip", b"not a zip")).json()
+    assert (await admin.post(f"/worlds/{w}/import/{bad['id']}/parse")).status_code == 422
+
+
+def test_classify_similar_matches_plain_ratio():
+    """批量相似度的结果与逐个比较一致，且不跨类型。"""
+    names = ["青岚宗外门弟子甲乙丙丁戊", "青岚宗外门弟子甲乙丙丁己", "赤霄剑"]
+    live = [{"id": uuid.uuid4(), "type": t, "name": n, "aliases": [], "version": 1} for t in ("人物", "势力") for n in names]
+    out = importer._classify([{"idx": 0, "type": "人物", "name": "青岚宗外门弟子甲乙丙丁庚"}, {"idx": 1, "type": "丹药", "name": "赤霄剑"}], live, set())
+    assert out[0]["status"] == "duplicate" and [s["id"] for s in out[0]["similar"]] == [live[0]["id"], live[1]["id"]]
+    assert out[1]["status"] == "new" and out[1]["similar"] == []

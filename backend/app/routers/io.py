@@ -57,12 +57,27 @@ async def upload_import(w: uuid.UUID, request: Request, file: UploadFile = File(
         await db.execute(c2, "INSERT INTO job (id, world_id, kind, params, created_by) VALUES (:id, :w, 'import', CAST(:p AS jsonb), :u)",
                          id=jid, w=w, p={"filename": file.filename or "upload.md", "bytes": len(raw)}, u=p.user_id)
     storage.put(f"worlds/{w}/imports/{jid}.src", raw)
-    if len(raw) <= importer.SYNC_LIMIT_BYTES:
-        st = await importer.process_import_job(jid, p.user_id)
-        if st == "failed":
-            err = (await _job(c, jid))["error"]
-            raise ApiError(422, "import_failed", err or "解析失败", {"job": str(jid)})
+    if importer.parse_inline(file.filename or "upload.md", len(raw)):
+        await _parse_now(c, jid, p)
     return _pub(await _job(c, jid))
+
+
+async def _parse_now(c: AsyncConnection, jid: uuid.UUID, p: Principal) -> None:
+    if await importer.process_import_job(jid, p.user_id) == "failed":
+        err = (await _job(c, jid))["error"]
+        raise ApiError(422, "import_failed", err or "解析失败", {"job": str(jid)})
+
+
+@router.post("/worlds/{w}/import/{job}/parse")
+async def import_parse(w: uuid.UUID, job: uuid.UUID, c: AsyncConnection = Depends(conn), p: Principal = Depends(principal)):
+    """不等 cron，立即解析排队中的导入任务；已经在解析或解析完的原样返回。"""
+    await require_role(c, w, "editor")
+    j = await _job(c, job, "import", w)
+    if j["created_by"] != p.user_id:
+        raise ApiError(403, "forbidden", "只有上传的人能继续这个导入任务")
+    if j["status"] == "queued":
+        await _parse_now(c, job, p)
+    return _pub(await _job(c, job, "import", w))
 
 
 @router.get("/worlds/{w}/import/{job}")
