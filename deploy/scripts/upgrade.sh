@@ -68,7 +68,8 @@ if [ "$PULL" = 1 ]; then
   for s in app web; do
     [ -z "$ONLY" ] || [ "$ONLY" = "$s" ] || continue
     echo "==> 拉取 $(image_of "$s")"
-    docker pull "$(image_of "$s")" || { echo "拉取失败，没有改动正在运行的服务" >&2; exit 1; }
+    if [ "$FORCE" = 0 ] && docker image inspect "$(image_of "$s")" >/dev/null 2>&1; then echo "本机已有，不再拉取（--force 重新拉）"
+    else docker pull "$(image_of "$s")" || { echo "拉取失败，没有改动正在运行的服务" >&2; exit 1; }; fi
     [ "$s" = app ] && BUILT_APP=1 || BUILT_WEB=1
   done
 else

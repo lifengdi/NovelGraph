@@ -3,6 +3,8 @@
 #
 # 安装（会询问域名和数据库）。默认拉取发布好的镜像，不在本机构建：
 #   curl -fsSL https://raw.githubusercontent.com/lifengdi/NovelGraph/master/install.sh | bash
+# raw.githubusercontent.com 连不上时用 CDN（可能比仓库晚几小时更新）：
+#   curl -fsSL https://cdn.jsdelivr.net/gh/lifengdi/NovelGraph@master/install.sh | bash
 # 装好后会生成管理命令 novelgraph（配置与数据都保留）：
 #   novelgraph upgrade | status | logs [app] | backup | restart | token | uninstall [--purge]
 #
@@ -15,7 +17,7 @@
 #   --local          本机试用：域名 localhost，端口 127.0.0.1:18680 / 18643
 #   --image          拉取发布好的镜像（默认）
 #   --version VER    安装指定的发布版本，例如 v1.1.0（默认最新正式版）
-#   --registry HOST  镜像仓库地址，ghcr.io 慢或不通时换成加速地址（默认 ghcr.io）
+#   --registry HOST  镜像仓库地址，ghcr.io 慢或不通时换成加速地址（默认 ghcr.io，连不上自动改用 ghcr.nju.edu.cn）
 #   --build          不拉镜像，下载代码在本机构建。选过的方式会记住，以后升级沿用；用 --image / --build 切换
 #   --ref REF        本机构建用的分支、标签或提交（默认 master；给了它就等于 --build）
 #   --repo URL       代码仓库（默认 https://github.com/lifengdi/NovelGraph.git；私有仓库可用 SSH 地址）
@@ -29,6 +31,7 @@
 set -euo pipefail
 
 GITHUB=https://github.com/lifengdi/NovelGraph.git
+MIRROR=ghcr.nju.edu.cn      # ghcr.io 连不上时的备用镜像站
 REPO=${NG_REPO:-}; REF=${NG_REF:-}; VERSION=${NG_VERSION:-}; REGISTRY=${NG_REGISTRY:-}; MODE=""
 if [ "$(id -u)" = 0 ]; then DIR=${NG_DIR:-/opt/novelgraph}; else DIR=${NG_DIR:-$HOME/novelgraph}; fi
 PROJECT=${NG_PROJECT:-novelgraph}; HTTP_PORT=""; HTTPS_PORT=""
@@ -45,6 +48,12 @@ ask()  { # ask 变量名 提示 默认值：从 /dev/tty 读（管道执行时 s
   printf -v "$__v" '%s' "${__a:-$__d}"
 }
 
+retry() { # retry 命令…：网络操作最多试 3 次
+  local n
+  for n in 1 2 3; do "$@" && return 0; [ "$n" = 3 ] || { warn "没有成功，重试（$((n + 1))/3）"; sleep 3; }; done
+  return 1
+}
+
 CMD=install
 case "${1:-}" in install|upgrade|uninstall|status|logs|backup|restart|token) CMD=$1; shift;; esac
 [ "$CMD" = uninstall ] && UNINSTALL=1
@@ -55,7 +64,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --image) MODE=image; shift;; --build) MODE=build; shift;; --version) VERSION=$2; shift 2;; --registry) REGISTRY=${2%/}; shift 2;; --repo) REPO=$2; shift 2;;
   --http-port) HTTP_PORT=$2; shift 2;; --https-port) HTTPS_PORT=$2; shift 2;;
   --no-backup) BACKUP=0; shift;; --uninstall) UNINSTALL=1; shift;; --purge) PURGE=1; shift;;
-  -y|--yes) YES=1; shift;; -h|--help) sed -n '2,31p' "$0" 2>/dev/null || true; exit 0;;
+  -y|--yes) YES=1; shift;; -h|--help) sed -n '2,33p' "$0" 2>/dev/null || true; exit 0;;
   *) if [ "$CMD" = logs ] && [ -z "$LOGSVC" ]; then LOGSVC=$1; shift; else die "未知参数 $1（--help 查看用法）"; fi;; esac; done
 
 # 已安装时沿用当时的 compose 项目名
@@ -101,6 +110,16 @@ fi
 # ---------- 安装方式：拉镜像（默认）或本机构建 ----------
 FRESH=1
 [ -f "$DIR/deploy/.env" ] && FRESH=0
+# 没有配置文件，但同名项目已经有容器或数据卷：再装会生成新密码，连不上原来的数据库
+if [ "$FRESH" = 1 ]; then
+  L=label=com.docker.compose.project=$PROJECT
+  if [ -n "$(docker ps -aq --filter "$L")$(docker volume ls -q --filter "$L")" ]; then
+    W=$(docker ps -a --filter "$L" --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)
+    die "$DIR 里没有安装，但这台机器上已有同名的 NovelGraph（项目 ${PROJECT}${W:+，目录 $W}），已停止，没有改动它。
+  升级它：    ${W:+cd $W && scripts/upgrade.sh，或}用 --dir 指定原来的安装目录
+  另装一套：  换一个项目名、目录和端口，例如 NG_PROJECT=ng2 … --dir /opt/ng2 --http-port 18681 --https-port 18644"
+  fi
+fi
 getv() { grep -E "^$1=" "$DIR/deploy/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
 OLDMODE=$(getv NG_INSTALL_MODE)
 [ -z "$REF" ] || [ -z "$VERSION" ] || die "--ref 用于本机构建，--version 用于拉镜像，不能一起用"
@@ -115,7 +134,7 @@ case "$REPO" in ""|*gitee.com[:/]lifengdi/novel-graph*) REPO=$GITHUB;; esac
 latest_version() { # 最新正式版。优先看 GitHub Release（镜像推完才会创建），不通时看仓库里的标签
   local u
   case "$REPO" in https://github.com/*)
-    u=$(curl -fsSLI --max-time 15 -o /dev/null -w '%{url_effective}' "${REPO%.git}/releases/latest" 2>/dev/null || true)
+    u=$(curl -fsSLI --retry 2 --connect-timeout 10 --max-time 15 -o /dev/null -w '%{url_effective}' "${REPO%.git}/releases/latest" 2>/dev/null || true)
     case "$u" in */releases/tag/v*) echo "${u##*/}"; return;; esac;;
   esac
   command -v git >/dev/null || return 0
@@ -124,17 +143,27 @@ latest_version() { # 最新正式版。优先看 GitHub Release（镜像推完�
 }
 if [ "$MODE" = image ]; then
   REGISTRY=${REGISTRY:-$(getv NG_REGISTRY)}; REGISTRY=${REGISTRY:-ghcr.io}
-  APP_IMAGE=$REGISTRY/lifengdi/novelgraph-app; WEB_IMAGE=$REGISTRY/lifengdi/novelgraph-caddy
   EXPLICIT=$VERSION
   [ -n "$VERSION" ] || VERSION=$(latest_version)
   [ -n "$VERSION" ] || die "没有查到发布版本（仓库 ${REPO}）。可以用 --version 指定，或用 --build 在本机构建"
   case "$VERSION" in v*) ;; *) VERSION=v$VERSION;; esac
   REF=$VERSION
   # 先拉镜像再动代码和配置：拉不下来时现有安装保持原样
-  say "拉取镜像 ${VERSION}（${REGISTRY}）"
-  for i in "$APP_IMAGE" "$WEB_IMAGE"; do
-    docker pull "$i:$VERSION" </dev/null || die "拉取 $i:$VERSION 失败，没有改动现有安装。可能是版本号不对、刚发布还在打包（等几分钟再试），或网络不通：用 --registry 换镜像加速地址，或用 --build 在本机构建"
-  done
+  pull_from() { # pull_from 镜像仓库：两个镜像都从同一个仓库拉
+    APP_IMAGE=$1/lifengdi/novelgraph-app; WEB_IMAGE=$1/lifengdi/novelgraph-caddy
+    say "拉取镜像 ${VERSION}（$1）"
+    retry docker pull "$APP_IMAGE:$VERSION" </dev/null && retry docker pull "$WEB_IMAGE:$VERSION" </dev/null
+  }
+  reach() { curl -sS --retry 1 --connect-timeout 8 --max-time 12 -o /dev/null "$1" 2>/dev/null; }     # 有响应就算通，不看状态码
+  OK=0
+  if [ "$REGISTRY" != ghcr.io ]; then pull_from "$REGISTRY" && OK=1       # 自己指定的地址不替换
+  else
+    # 镜像内容在 pkg-containers 这个域名上，它不通时 docker pull 会卡很久，所以先探测
+    if reach https://ghcr.io/v2/ && reach https://pkg-containers.githubusercontent.com/; then pull_from ghcr.io && OK=1
+    else warn "ghcr.io 连不上"; fi
+    [ "$OK" = 1 ] || { warn "改用加速站 ${MIRROR}（第三方，南京大学；不想用就加 --registry 指定别的，或用 --build）"; pull_from "$MIRROR" && OK=1; }
+  fi
+  [ "$OK" = 1 ] || die "拉取镜像 $VERSION 失败，没有改动现有安装。可能是版本号不对、刚发布还在打包（等几分钟再试），或网络不通：用 --registry 换镜像加速地址，或用 --build 在本机构建"
 else
   REF=${REF:-master}
 fi
@@ -143,7 +172,7 @@ fi
 fetch_tarball() { # 没有 git 时下载源码包（仅公开仓库）
   local base=${REPO%.git} tmp; tmp=$(mktemp -d)
   say "下载源码包 $base/repository/archive/$REF.tar.gz"
-  curl -fsSL "$base/repository/archive/$REF.tar.gz" -o "$tmp/src.tgz" || curl -fsSL "$base/archive/$REF.tar.gz" -o "$tmp/src.tgz" \
+  curl -fsSL "$base/repository/archive/$REF.tar.gz" -o "$tmp/src.tgz" 2>/dev/null || retry curl -fsSL "$base/archive/$REF.tar.gz" -o "$tmp/src.tgz" \
     || die "下载失败：私有仓库请先安装 git 并配置访问权限，或用 --repo 指定可访问的地址"
   mkdir -p "$tmp/x" && tar -xzf "$tmp/src.tgz" -C "$tmp/x"
   local src; src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
@@ -156,11 +185,14 @@ if command -v git >/dev/null; then
   if [ -d "$DIR/.git" ]; then
     say "更新代码（${REF}）"
     git -C "$DIR" remote set-url origin "$REPO"
+    fetch_ref() { # 设置 T
     # 依次按分支、标签、提交取（首次是浅克隆，只跟踪一个分支，所以写全 refspec）
     if [ "$MODE" = build ] && git -C "$DIR" fetch --tags --force --quiet origin "+refs/heads/$REF:refs/remotes/origin/$REF" 2>/dev/null; then T=origin/$REF
     elif git -C "$DIR" fetch --quiet origin "+refs/tags/$REF:refs/tags/$REF" 2>/dev/null; then T=refs/tags/$REF
     elif [ "$MODE" = build ] && git -C "$DIR" fetch --quiet origin "$REF"; then T=FETCH_HEAD
-    else die "从 $REPO 获取 $REF 失败"; fi
+    else return 1; fi
+    }
+    retry fetch_ref || die "从 $REPO 获取 $REF 失败（网络不通或没有这个版本）。正在运行的服务没有改动，可以稍后重跑"
     T=$(git -C "$DIR" rev-parse "$T^{commit}")
     if [ "$MODE" = image ] && [ -z "$EXPLICIT" ] && [ "$T" != "$(git -C "$DIR" rev-parse HEAD)" ] && git -C "$DIR" merge-base --is-ancestor "$T" HEAD; then
       die "现在装的代码比最新正式版 $VERSION 还新，拉镜像会变成降级（数据库不会跟着回退），已停止。继续本机构建请加 --build；确实要换成这个版本请加 --version $VERSION"
@@ -176,7 +208,7 @@ if command -v git >/dev/null; then
     fetch_tarball                        # 以前用源码包装的
   else
     say "下载代码 ${REPO}（${REF}）到 $DIR"
-    git clone --quiet --depth 50 --branch "$REF" "$REPO" "$DIR" 2>/dev/null || git clone --quiet "$REPO" "$DIR" || die "git clone 失败"
+    git clone --quiet --depth 50 --branch "$REF" "$REPO" "$DIR" 2>/dev/null || retry git clone --quiet "$REPO" "$DIR" || die "git clone 失败"
     git -C "$DIR" checkout --quiet "$REF" || die "仓库 $REPO 里没有 $REF"
   fi
 else

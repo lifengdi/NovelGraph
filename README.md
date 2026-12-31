@@ -12,6 +12,12 @@
 curl -fsSL https://raw.githubusercontent.com/lifengdi/NovelGraph/master/install.sh | bash
 ```
 
+`raw.githubusercontent.com` 连不上（国内常见）时，换成 CDN 地址，内容相同，可能晚几小时更新：
+
+```bash
+curl -fsSL https://cdn.jsdelivr.net/gh/lifengdi/NovelGraph@master/install.sh | bash
+```
+
 装好后用 `novelgraph` 命令管理（配置与数据都保留）：
 
 ```bash
@@ -36,7 +42,7 @@ novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 选过的方式记在 `deploy/.env` 的 `NG_INSTALL_MODE`，以后 `novelgraph upgrade` 沿用。
 
 - **以前装好的环境**（都是本机构建）：用上面的安装命令重新跑一次，就会换成拉镜像，数据和配置保留；想继续本机构建就加 `--build`。不要用旧的 `novelgraph upgrade` 来切换，它运行的还是旧脚本。
-- **ghcr.io 慢或不通**：用 `--registry <加速地址>`（会记住），或用 `--build`。
+- **ghcr.io 慢或不通**：连不上时脚本自动改用南京大学的加速站 `ghcr.nju.edu.cn`；能连但很慢时用 `--registry ghcr.nju.edu.cn` 或别的加速地址（会记住），或用 `--build`。
 - **换回旧版本**只会换程序，数据库迁移不会回退，换之前先备份。
 
 ### 安装参数
