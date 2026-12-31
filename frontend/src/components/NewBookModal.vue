@@ -57,7 +57,7 @@ async function submit() {
 <template>
   <UModal v-model:show="show" :mask-closable="false">
     <div>
-      <form class="card" style="width: min(480px, 100%)" @submit.prevent="submit">
+      <form class="card" style="width: 480px" @submit.prevent="submit">
         <h2>{{ book ? '编辑书' : '新建书' }}</h2>
         <label class="field"><span>书名 *</span><input v-model="form.name" class="input" maxlength="200" /></label>
         <label class="field"><span>在本世界里的顺序</span><input v-model.number="form.seq" class="input" type="number" min="1" /></label>
