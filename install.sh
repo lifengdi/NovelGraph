@@ -18,7 +18,7 @@
 #   --registry HOST  镜像仓库地址，ghcr.io 慢或不通时换成加速地址（默认 ghcr.io）
 #   --build          不拉镜像，下载代码在本机构建。选过的方式会记住，以后升级沿用；用 --image / --build 切换
 #   --ref REF        本机构建用的分支、标签或提交（默认 master；给了它就等于 --build）
-#   --repo URL       代码仓库（默认 https://github.com/lifengdi/NovelGraph.git；备用 https://gitee.com/lifengdi/novel-graph.git）
+#   --repo URL       代码仓库（默认 https://github.com/lifengdi/NovelGraph.git；私有仓库可用 SSH 地址）
 #   --http-port N    HTTP 端口（默认 80；--local 为 18680）
 #   --https-port N   HTTPS 端口（默认 443；--local 为 18643）
 #   --cn             国内网络：本机构建时用阿里云 / npmmirror 的源（pip、npm、apk），首次安装会写进 .env
@@ -108,11 +108,9 @@ if [ -n "$REF" ]; then [ "$MODE" != image ] || die "--ref 只能用于本机构�
 if [ -n "$VERSION" ]; then [ "$MODE" != build ] || die "--version 只能用于拉镜像；本机构建请用 --ref"; MODE=image; fi
 MODE=${MODE:-${OLDMODE:-image}}
 case "$MODE" in image|build) ;; *) die ".env 里的 NG_INSTALL_MODE 只能是 image 或 build";; esac
-# 没指定仓库时：自己的仓库沿用原来的，官方仓库统一用 GitHub
-if [ -z "$REPO" ]; then
-  REPO=$(git -C "$DIR" remote get-url origin 2>/dev/null || true)
-  case "$REPO" in ""|*gitee.com[:/]lifengdi/novel-graph*) REPO=$GITHUB;; esac
-fi
+# 没指定仓库时沿用原来的；以前从 Gitee 装的（含旧管理命令里写死的地址）统一转到 GitHub
+[ -n "$REPO" ] || REPO=$(git -C "$DIR" remote get-url origin 2>/dev/null || true)
+case "$REPO" in ""|*gitee.com[:/]lifengdi/novel-graph*) REPO=$GITHUB;; esac
 
 latest_version() { # 最新正式版。优先看 GitHub Release（镜像推完才会创建），不通时看仓库里的标签
   local u

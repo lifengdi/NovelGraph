@@ -86,10 +86,9 @@ scripts/upgrade.sh                         # 按 .env 的 NG_INSTALL_MODE 拉取
 `.github/workflows/release.yml`：推送 `v1.2.3` 格式的标签（或在 GitHub 上用这样的标签新建 Release）就会构建 amd64 / arm64 镜像，推到 GHCR，最后创建 Release。
 
 ```bash
-git tag -a v1.1.0 -m "v1.1.0" && git push github v1.1.0 && git push origin v1.1.0   # github = GitHub 仓库，origin = Gitee
+git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0
 ```
 
-- 标签也要推到 Gitee，否则用 `--repo` 指向 Gitee 的安装找不到对应代码。
 - `v1.2.3-rc1` 这种带 `-` 的是预发布：不更新 `latest`，`install.sh` 默认也不会装它。
 - 首次发布后到 GitHub 的 Packages 页面确认两个包是 Public，否则别人拉取要登录。
 - 打包失败可以在 Actions 页面重跑，或用 Run workflow 填标签重新打包。

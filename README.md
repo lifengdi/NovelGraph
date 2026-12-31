@@ -37,7 +37,6 @@ novelgraph uninstall [--purge] # 卸载（--purge 连数据一起删）
 
 - **以前装好的环境**（都是本机构建）：用上面的安装命令重新跑一次，就会换成拉镜像，数据和配置保留；想继续本机构建就加 `--build`。不要用旧的 `novelgraph upgrade` 来切换，它运行的还是旧脚本。
 - **ghcr.io 慢或不通**：用 `--registry <加速地址>`（会记住），或用 `--build`。
-- **GitHub 不通**：从 Gitee 下载脚本和代码：`curl -fsSL https://gitee.com/lifengdi/novel-graph/raw/master/install.sh | bash -s -- --repo https://gitee.com/lifengdi/novel-graph.git`。镜像仍来自 ghcr.io，可同时加 `--registry`。
 - **换回旧版本**只会换程序，数据库迁移不会回退，换之前先备份。
 
 ### 安装参数
@@ -92,7 +91,7 @@ curl -fsSL $URL | bash -s -- --domain novel.example.com --build --cn --https-por
 curl -fsSL $URL | bash -s -- --domain novel.example.com --dir /data/novelgraph --version v1.1.0
 
 # 自己的私有仓库，本机构建
-curl -fsSL $URL | bash -s -- --domain novel.example.com --build --repo git@gitee.com:lifengdi/novel-graph.git
+curl -fsSL $URL | bash -s -- --domain novel.example.com --build --repo git@github.com:<你的账号>/<仓库>.git
 
 # 同一台机器再装一套（换目录、项目名和端口）
 curl -fsSL $URL | NG_PROJECT=ng2 bash -s -- --dir /opt/ng2 --domain ng2.example.com --behind-nginx --http-port 18681 --https-port 18644 -y
